@@ -1425,7 +1425,7 @@ export const SETTINGS_DATA: {
 export const KINETIC_MODEL_OPTIONS: { id: KineticModelStyle; label: string; detail: string }[] = [
   { id: "block", label: "Block", detail: "Angular arena look" },
   { id: "classic", label: "Classic", detail: "Original outlined look" },
-  { id: "hd", label: "V2 / HD", detail: "Refined detail · default" },
+  { id: "hd", label: "V2 / HD", detail: "Refined detail" },
   { id: "sabre", label: "V3 / Sabre", detail: "Sabre era look" },
 ];
 export const KINETIC_MODEL_PICKER_HEIGHT = 166;
