@@ -351,7 +351,7 @@ export function setupInputListeners(
           if (b.group !== "action") callbacks.updateConfig(b.group, b.id);
           else if (b.id === "start") callbacks.startGame(false);
           else if (b.id === "xxl") callbacks.startGame(true);
-          else if (b.id === "bestiary") screenRef.current = "bestiary";
+          else if (b.id === "bestiary") screenRef.current = "bestiary"; else if (b.id === "swarm") window.dispatchEvent(new Event("ks2:swarm"));
           else if (b.id === "lok") screenRef.current = "lok_menu";
           else { screenRef.current = "settings_menu"; refMenuScroll.current = 0; }
         }

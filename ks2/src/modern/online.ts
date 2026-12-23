@@ -14,7 +14,7 @@ export interface Hooks {
 }
 
 const FIELDS = ["id", "team", "x", "y", "vx", "vy", "angle", "hp", "maxHp", "flashFrames", "scale", "weapon", "originalWeapon", "kineticType", "skin", "shieldHp", "isBoss", "stunTime", "mass"] as const;
-const SHARED = ["mode", "theme", "p1Score", "p2Score", "timeLeft", "scoreLimit", "winner", "over", "running", "paused", "xxlMode", "environment", "modifier"] as const;
+const SHARED = ["mode", "theme", "p1Score", "p2Score", "timeLeft", "scoreLimit", "winner", "over", "running", "paused", "xxlMode", "environment", "modifier", "ruleObjects", "glitch"] as const;
 
 export interface Snapshot { state: Record<string, unknown>; chars: Character[]; projs: Projectile[] }
 

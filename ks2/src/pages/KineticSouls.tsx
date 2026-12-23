@@ -23,6 +23,10 @@ import { drawWorld } from "../render/DrawWorld";
 import { openClassic } from "../game/edition";
 import { UpdateTree } from "../modern/UpdateTree";
 import { play, unlockAudio } from "../modern/audio";
+import { RulesRun, drawThings, drawRuleHud, type Host as RulesHost } from "../modern/rulesRun";
+import { isOn, scoreTarget, type ModeKey } from "../modern/rules";
+import RulesPanel from "../modern/RulesPanel";
+import Swarm from "../modern/Swarm";
 import { announce, drawOverWorld, drawScreen, drawUnder, gravitySign, onImpact, onKnockout, resetFx, stepFx } from "../modern/fx";
 import { alive, emptyTally, winnerText, BOSS_WAVES, INFECTION_SECONDS } from "../modern/modes";
 import { loadProfile, saveProfile, loadSettings, saveSettings, scoreRun } from "../modern/profile";
@@ -213,6 +217,11 @@ export default function KineticSouls() {
     inventory: [],
   });
   const lokCoinsRef = useRef<number>(0);
+  const rulesRef = useRef(new RulesRun());
+  const rulesHostRef = useRef<() => RulesHost>(null as unknown as () => RulesHost);
+  const [showRules, setShowRules] = useState(false);
+  const [showSwarm, setShowSwarm] = useState(false);
+  useEffect(() => { const open = () => setShowSwarm(true); window.addEventListener("ks2:swarm", open); const rules = () => setShowRules(true); window.addEventListener("ks2:rules", rules); return () => { window.removeEventListener("ks2:swarm", open); window.removeEventListener("ks2:rules", rules); }; }, []);
 
   void bgPatternRef;
   void bestiaryScroll;
@@ -647,7 +656,8 @@ export default function KineticSouls() {
       coins: lokCoinsRef.current, matches: profile.matches + 1, wins: profile.wins + (won ? 1 : 0),
       bestWave: Math.max(profile.bestWave, st.mode === "boss_rush" ? Math.min(st.bossWave, BOSS_WAVES) : 0),
     });
-    const record = scoreRun(st.mode, won, runMsRef.current, alive(dataRef.chars.current, 1));
+    const extra = rulesRef.current.finish(st, won);
+    const record = [scoreRun(st.mode, won, runMsRef.current, alive(dataRef.chars.current, 1)), extra].filter(Boolean).join("  |  ");
     stateRef.current = {
       ...st, running: false, over: true, paused: false, winner, record, draggingId: null,
     };
@@ -748,7 +758,8 @@ export default function KineticSouls() {
     timeRef.p1Timer.current = 0;
     timeRef.bountyTimer.current = 0;
     camRef.current = { x: ARENA_W / 2, y: SCOREBOARD_H + ARENA_H / 2, zoom: 1, snapNext: false };
-    let limit = refs.mode.current === "score" ? refs.sLimit.current : 0;
+    rulesRef.current.reset(refs.mode.current, screenRef.current === "over");
+    let limit = refs.mode.current === "score" ? scoreTarget() : 0;
     if (refs.mode.current === "horde" || refs.mode.current === "infection") {
       limit = 50;
       refs.opp.current = "bot";
@@ -777,6 +788,7 @@ export default function KineticSouls() {
 
      stateRef.current = {
        ...stateRef.current,
+       ...({ ruleObjects: undefined, glitch: 0 } as object),
        p1Score: 0, p2Score: 0, directorScore: 0,
         fighterSpeed: refs.fSpeed.current,
         timeLeft: refs.mode.current === "unlimited" ? Infinity : (refs.tLimit.current || 120),
@@ -819,6 +831,12 @@ export default function KineticSouls() {
     const st = stateRef.current;
     if (onlineRef.current?.guest) { onlineRef.current.spawn(); return; }
     if (st.paused) return;
+    if (st.mode === "infection" && isOn("playZombie") && screenRef.current === "game") {
+      const p = getDynamicSpawn(2, st);
+      dataRef.chars.current.push(spawnCharacter(2, st.modifier, dataRef.chars.current, false, st.optPool, "none", st.fighterSpeed, p.x, p.y, "zombie", p2SkinRef.current));
+      setTick((t) => t + 1);
+      return;
+    }
     const { x, y } = getDynamicSpawn(1, st);
     const c = spawnCharacter(
       1, st.modifier, dataRef.chars.current, st.optSmartSpawn, st.optPool,
@@ -838,6 +856,13 @@ export default function KineticSouls() {
     // Online, team 2 belongs to the other player.
     if (onlineRef.current?.hosting && !remoteSpawnRef.current) return;
     if (st.paused) return;
+    if (st.mode === "horde" && isOn("coop") && screenRef.current === "game") {
+      const p = getDynamicSpawn(1, st);
+      const ally = spawnCharacter(1, st.modifier, dataRef.chars.current, st.optSmartSpawn, st.optPool, st.weaponStyle, st.fighterSpeed, p.x, p.y, "ninja", p1SkinRef.current);
+      ally.vx = 8; dataRef.chars.current.push(ally);
+      setTick((t) => t + 1);
+      return;
+    }
     const kineticTypes: KineticType[] = [
       "standard", "tank", "assassin", "ninja", "sniper", "mage", "ghost",
       "zombie", "shield", "necromancer", "giant", "juggernaut", "null", "vampire_lord", "angel",
@@ -1199,7 +1224,7 @@ export default function KineticSouls() {
           }
 
           if (screen === "game") {
-            if (state.opponent === "bot" && state.mode !== "infection" && state.mode !== "boss_rush") {
+            if (state.opponent === "bot" && state.mode !== "infection" && state.mode !== "boss_rush" && !(state.mode === "horde" && isOn("waves")) && !rulesRef.current.full(state, dataRef.chars.current)) {
               timeRef.botTimer.current += dtRaw * state.timeScale;
               let minSpawn = state.mode === "horde" ? 300 : BOT_MIN_INTERVAL;
               let maxSpawn = state.mode === "horde" ? 800 : BOT_MAX_INTERVAL;
@@ -2062,6 +2087,7 @@ export default function KineticSouls() {
                   }
                   if (killer && killer.team < tallyRef.current.teams.length) tallyRef.current.teams[killer.team]++;
                   const impact = Math.hypot(c.vx, c.vy);
+                  rulesRef.current.onKill(rulesHostRef.current(), c, killer);
                   if (impact > (refBestReplay.current?.maxV ?? 0) && framesRef.current.length > 10) {
                     refBestReplay.current = { frames: framesRef.current.slice(), victimId: c.id, maxV: impact };
                   }
@@ -2116,7 +2142,7 @@ export default function KineticSouls() {
                       endGame();
                     }
                   }
-                  if (state.mode === "horde" && (state.p1Score >= 50 || state.p2Score >= 15)) endGame();
+                  if (state.mode === "horde" && ((state.p1Score >= 50 && !isOn("endless")) || state.p2Score >= 15)) endGame();
                 }
               }
             }
@@ -2136,6 +2162,7 @@ export default function KineticSouls() {
                 }
               }
               if (state.mode === "boss_rush" && alive(fighters, 1) === 0) endGame();
+              if (screen === "game" && !state.paused && !onlineRef.current?.guest) rulesRef.current.step(rulesHostRef.current(), dtRaw * state.timeScale);
               stepFx(state, fighters, dtRaw);
               framesRef.current.push({
                 chars: fighters.filter((f) => !f.dead).map((f) => ({ ...f })),
@@ -2285,6 +2312,9 @@ export default function KineticSouls() {
           targetX = targetChar.x; targetY = targetChar.y; targetZoom = state.focusZoom;
         }
 
+        const ruled = screen === "game" ? rulesRef.current.camera(state, activeChars) : null;
+        if (ruled) { targetX = ruled.x; targetY = ruled.y; targetZoom = ruled.zoom; }
+
         let camSpeed = (state as any).cameraSpeed === "slow" ? 0.03 : (state as any).cameraSpeed === "fast" ? 0.15 : 0.08;
         if ((state as any).cinematicZoom) {
            // Dynamic easing logic: scales the lerp speed based on how far away it is
@@ -2307,7 +2337,7 @@ export default function KineticSouls() {
             sabres: dataRef.sabres.current,
             portals: dataRef.portals.current
           }, timestamp, mouseRef.current, godActionRef.current, camRef.current);
-          if (screen === "game") drawOverWorld(ctx);
+          if (screen === "game") { drawThings(ctx, state, timestamp); drawOverWorld(ctx); }
 
          // ─── GOD ACTION PREVIEW SYSTEM ─────────────────────────────────────
          // Renders real-time visual feedback while dragging God Action tools:
@@ -2343,7 +2373,7 @@ export default function KineticSouls() {
            ctx.restore();
          }
 
-         if (screen === "game") drawScreen(ctx, state, timestamp);
+         if (screen === "game") { drawRuleHud(ctx, state, timestamp); drawScreen(ctx, state, timestamp); }
 
          if (state.hud && screen === "game") {
           if (state.classicMenu) {
@@ -2898,6 +2928,22 @@ export default function KineticSouls() {
     else if (opp !== "host" && opp !== "join" && online.status.role !== "off") online.close();
   });
 
+  rulesHostRef.current = () => ({
+    state: stateRef.current,
+    chars: dataRef.chars.current,
+    spawn: (team, type, at, boss) => {
+      const st = stateRef.current;
+      const p = at ?? getDynamicSpawn(team, st);
+      const c = spawnCharacter(team, st.modifier, dataRef.chars.current, false, st.optPool, st.weaponStyle, st.fighterSpeed, p.x, p.y, type, team === 1 ? p1SkinRef.current : p2SkinRef.current, boss);
+      c.vx = (team === 1 ? 1 : -1) * (5 + Math.random() * 4); c.vy = (Math.random() - 0.5) * 4;
+      dataRef.chars.current.push(c);
+      return c;
+    },
+    say: announce,
+    draft: () => { if (!cardsRef.current) { cardsRef.current = draft(); setCards(cardsRef.current); } },
+    end: endGame,
+  });
+
   const pickUpgrade = (id: BuffId) => {
     applyUpgrade(id, dataRef.chars.current, buffsRef.current, (n) => {
       const st = stateRef.current;
@@ -3137,6 +3183,14 @@ export default function KineticSouls() {
       )}
 
       {cards && screenRef.current === "game" && <DraftPanel cards={cards} onPick={pickUpgrade} />}
+      {screenRef.current === "menu" && !showRules && !isPortrait && (
+        <button onClick={() => setShowRules(true)} style={{ position: "fixed", right: 10, bottom: 56, zIndex: 950, minHeight: 40, padding: "8px 14px", border: "1px solid #ffd700", borderRadius: 10, background: "#2a1f05", color: "#ffd700", font: "bold 13px monospace", cursor: "pointer" }}>MODE RULES</button>
+      )}
+      {showSwarm && <Swarm onClose={() => setShowSwarm(false)} />}
+      {showRules && <RulesPanel start={(stateRef.current.xxlMode ? "xxl" : refs.mode.current) as ModeKey} onClose={() => setShowRules(false)} onChange={() => setTick((t) => t + 1)} />}
+      {screenRef.current === "game" && stateRef.current.mode === "unlimited" && isOn("cashOut") && !net.peer && (
+        <button onClick={() => { lokCoinsRef.current += stateRef.current.p1Score; endGame(); setTick((t) => t + 1); }} style={{ position: "fixed", left: 10, bottom: 10, zIndex: 950, minHeight: 40, padding: "8px 14px", border: "1px solid #7dffb0", borderRadius: 10, background: "#08261a", color: "#7dffb0", font: "bold 13px monospace", cursor: "pointer" }}>CASH OUT</button>
+      )}
       {isPortrait && (
         <PortraitShell
           screen={screenRef.current}
@@ -3458,7 +3512,11 @@ export default function KineticSouls() {
             const scaleY = canvasRef.current!.height / rect.height;
             const x = (e.clientX - rect.left) * scaleX;
             const y = (e.clientY - rect.top) * scaleY;
-            
+            if (!onlineRef.current?.guest) {
+              const cam = camRef.current;
+              rulesRef.current.tap(rulesHostRef.current(), cam.x + (x - ARENA_W / 2) / cam.zoom, cam.y + (y - SCOREBOARD_H - ARENA_H / 2) / cam.zoom);
+            }
+
             const mw = 120, mh = 80;
             let mx = ARENA_W - mw - 10;
             let my = SCOREBOARD_H + ARENA_H - mh - 10;
@@ -3477,6 +3535,7 @@ export default function KineticSouls() {
               const mapOffY = (st as any).xxlMode ? SCOREBOARD_H - ARENA_H * ((cXXLM - 1) / 2) : SCOREBOARD_H;
               camRef.current.x = mapOffX + ((x - mx) / mw) * mapW;
               camRef.current.y = mapOffY + ((y - my) / mh) * mapH;
+              rulesRef.current.look(camRef.current.x, camRef.current.y);
             }
           }
         }}

@@ -115,7 +115,9 @@ export function PortraitShell(p: PortraitProps) {
       {label("OPPONENT")}{pick("opp")}
       <div style={{ ...grid, position: "sticky", bottom: 0, zIndex: 2 }}>
         <button type="button" style={btn("#6a35c8", { minHeight: 56, fontSize: 17 })} onClick={() => p.onStart(false)}>START GAME</button>
-        <button type="button" style={btn("#2f2458", { minHeight: 56 })} onClick={() => p.onStart(true)}>XXL MODE</button>
+        <button type="button" style={btn("#2f2458", { minHeight: 56 })} onClick={() => p.onStart(true)}>XL MODE</button>
+        <button type="button" style={btn("#6b1f3a", { minHeight: 56, gridColumn: "1 / -1" })} onClick={() => window.dispatchEvent(new Event("ks2:swarm"))}>XXL SWARM</button>
+        <button type="button" style={btn("#2a1f05", { gridColumn: "1 / -1", color: "#ffd700" })} onClick={() => window.dispatchEvent(new Event("ks2:rules"))}>MODE RULES</button>
       </div>
       <div style={grid}>
         <button type="button" style={btn("#222244")} onClick={() => p.onScreen("bestiary")}>BESTIARY</button>

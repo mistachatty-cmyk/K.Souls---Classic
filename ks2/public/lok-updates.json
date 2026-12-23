@@ -6,6 +6,21 @@
   "studio": "GSIX",
   "updates": [
     {
+      "number": 9,
+      "version": "2.9.0",
+      "date": "2026-12-23",
+      "publishedAt": "2026-12-23T23:59:30Z",
+      "kind": "expansion",
+      "categoryLabel": "EXPANSION",
+      "categoryColor": "#a678ff",
+      "title": "Mode upgrades, your own mix, and XXL Swarm",
+      "body": [
+        "Seven modes gain five upgrades each, every one with its own switch under Mode Rules.",
+        "My Mix adds chosen upgrades to any mode.",
+        "The zoomed-out mode is now called XL. XXL Swarm is new: armies from ten thousand up to a million."
+      ]
+    },
+    {
       "number": 8,
       "version": "2.8.0",
       "date": "2026-12-23",
