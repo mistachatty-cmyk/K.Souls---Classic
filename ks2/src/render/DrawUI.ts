@@ -1236,6 +1236,7 @@ export const SETTINGS_DATA: {
   {
     group: "VISUALS & RENDERING",
     items: [
+      { label: "Disgusting Stamp", key: "disgustStamp", type: "toggle", desc: "The verdict stamped over the title 2" },
       { label: "Sound", key: "sound", type: "toggle", desc: "Synth hits, knockouts and events" },
       { label: "HUD", key: "hud", type: "toggle", desc: "Toggle Heads-Up Display elements" },
       { label: "Trails", key: "trails", type: "toggle", desc: "Enable motion trails for projectiles" },

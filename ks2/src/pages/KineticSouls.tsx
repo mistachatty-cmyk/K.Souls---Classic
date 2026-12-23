@@ -294,6 +294,7 @@ export default function KineticSouls() {
      trickShots: false,
      fruitNinjaFx: false,
      sound: true,
+     disgustStamp: true,
      optCache: true,
      optDelta: true,
       optGravity: false, // DEFAULT: OFF - Kinetics bounce like DVD logo

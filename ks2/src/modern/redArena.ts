@@ -87,5 +87,29 @@ export function drawStackedTitle(ctx: CanvasRenderingContext2D, state: GameState
   ctx.strokeStyle = "#1d0303";
   ctx.lineWidth = 2;
   ctx.stroke(two);
+  if (state.disgustStamp) drawDisgustStamp(ctx, ts);
+  ctx.restore();
+}
+
+/** Slime sticker slapped across the 2 (drawn in the 2's own 66 x 106 space). */
+function drawDisgustStamp(ctx: CanvasRenderingContext2D, ts: number): void {
+  ctx.save();
+  ctx.translate(36, 54);
+  ctx.rotate(-1.02 + Math.sin(ts / 520) * 0.04);
+  ctx.fillStyle = "#9be22d";
+  ctx.strokeStyle = "#1d3306";
+  ctx.lineWidth = 3;
+  const slab = new Path2D("M-70-16L66-18Q76 0 68 15L40 14Q36 30 29 14L-4 16Q-9 36-17 16L-68 17Q-77 2-70-16Z");
+  ctx.fill(slab);
+  ctx.stroke(slab);
+  ctx.font = "24px Impact, 'Arial Black', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = "#fff6c2";
+  ctx.strokeText("DISGUSTING", 0, 0, 126);
+  ctx.fillStyle = "#2a0b3d";
+  ctx.fillText("DISGUSTING", 0, 0, 126);
   ctx.restore();
 }
