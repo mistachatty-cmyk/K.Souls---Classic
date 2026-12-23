@@ -49,6 +49,7 @@ export function setupInputListeners(
   refMenuDragY: MutableRefObject<number | null>,
   callbacks: InputCallbacks
 ) {
+  let dragDistance = 0;
   let modelRailTouchStart: { x: number; y: number } | null = null;
   /**
    * Handles end of drag interactions for God Actions
@@ -102,11 +103,13 @@ export function setupInputListeners(
       const maxScroll = screenRef.current === "settings_menu" ? -2400 : -3000;
       refMenuScroll.current = Math.min(0, Math.max(maxScroll, refMenuScroll.current + dy));
       refMenuDragY.current = mouseRef.current.y;
+      dragDistance += Math.abs(dy);
     }
   };
 
   const handleMouseDown = (e: MouseEvent) => {
     mouseRef.current.isDown = true;
+    dragDistance = 0;
     const screen = screenRef.current;
     if (["bestiary", "lok_menu", "settings_menu"].includes(screen)) {
        const rect = canvas.getBoundingClientRect();
@@ -189,7 +192,8 @@ export function setupInputListeners(
         selectedBySwipe = true;
       }
     }
-    if (!selectedBySwipe && screenRef.current !== "game") handleClick(e);
+    // The browser sends a click after a tap, so menus are handled there only.
+    if (selectedBySwipe) e.preventDefault();
     modelRailTouchStart = null;
     handleMouseUp();
   };
@@ -233,6 +237,8 @@ export function setupInputListeners(
 
     if (e.key.toLowerCase() === "a" && screen === "game") callbacks.spawnP1();
     else if (e.key.toLowerCase() === "l" && screen === "game") callbacks.spawnP2();
+    else if (e.key.toLowerCase() === "p" && screen === "game" && state.running) { state.paused = !state.paused; callbacks.setTick(t => t + 1); }
+    else if (e.key.toLowerCase() === "q" && screen === "game") { state.p1Auto = !state.p1Auto; callbacks.setTick(t => t + 1); }
     else if (e.key.toLowerCase() === "m" && screen === "game") callbacks.setShowLiveMenu(v => !v);
     else if (e.key === "Escape") {
       if (screen === "game" && state.running) { state.paused = !state.paused; callbacks.setTick(t => t + 1); }
@@ -277,6 +283,20 @@ export function setupInputListeners(
         }
 
         const W = ARENA_W, H = ARENA_H + SCOREBOARD_H; // ARENA constants
+        if (dragDistance > 8) { dragDistance = 0; return; } // that was a scroll, not a press
+
+        if (screen === "game" && state.paused) {
+          const btnX = W / 2 - 75, top = SCOREBOARD_H + ARENA_H / 2 - 10;
+          if (mx < btnX || mx > btnX + 150) return;
+          if (my >= top && my <= top + 40) state.paused = false;
+          else if (my >= top + 50 && my <= top + 90) callbacks.setShowLiveMenu(() => true);
+          else if (my >= top + 100 && my <= top + 140) {
+            state.paused = false; state.running = false;
+            screenRef.current = "menu";
+          }
+          callbacks.setTick((t) => t + 1);
+          return;
+        }
 
         // Bug Fix: Tactical Minimap Navigation Support
     if (screen === "game" && state.hud && state.viewMode === "standard") {

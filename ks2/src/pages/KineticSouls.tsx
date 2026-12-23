@@ -20,6 +20,7 @@ import { pushParticle, spawnExplosion } from "../systems/Particles";
 import { getTeamColor, renderChar, drawWeapon } from "../render/DrawEntities";
 import { drawThemeBackground, drawBtn, drawMainMenu, drawLokMenu, drawSettingsMenu, drawGameOver, drawBestiary, KINETIC_MODEL_OPTIONS } from "../render/DrawUI";
 import { drawWorld } from "../render/DrawWorld";
+import { readClassicEdition, writeClassicEdition } from "../game/edition";
 import { updateBehaviors } from "../systems/Behaviors";
 import { setupInputListeners } from "../systems/Input";
 import { getWeaponTip, ObjectPoolSystem } from "../game/utils";
@@ -27,8 +28,8 @@ import { getWeaponTip, ObjectPoolSystem } from "../game/utils";
 const SPLASH_ARCHIVE = [
   "THEEEee ULtimatee everything-everywhere-all-at-once auto-battler?",
   "Why choose a variant when you can build the ULTIMATE?",
-  "🦉 Lok: Focus on what matters.",
-  "💰 COIN MODE: Greed is a weapon.",
+  "Lok: Focus on what matters.",
+  "COIN MODE: Greed is a weapon.",
   "GSix: Gilded Protocol - Authorized.",
   "Br/kn State: THE SOUL OF THE MACHINE.",
   "4-Tone Puke: Pure Retro DMG.",
@@ -132,7 +133,7 @@ export default function KineticSouls() {
   const [p1Skin, setP1Skin] = useState<SkinType>("default");
   const [p2Skin, setP2Skin] = useState<SkinType>("default");
   const [currentSplash, setCurrentSplash] = useState(() => SPLASH_ARCHIVE[Math.floor(Math.random() * SPLASH_ARCHIVE.length)]);
-  const [showMobileUI, setShowMobileUI] = useState(false);
+  const [showMobileUI, setShowMobileUI] = useState(() => window.matchMedia?.("(pointer: coarse)").matches ?? false);
   const [showHowToPlay, setShowHowToPlay] = useState(() => {
     if (typeof window === "undefined") return false;
     try { return window.localStorage.getItem(TUTORIAL_SEEN_KEY) !== "1"; } catch { return false; }
@@ -295,7 +296,7 @@ export default function KineticSouls() {
      rainbowBlood: false,
      parallaxGrid: true,
      reactiveGrid: true,
-      classicMenu: true,
+      classicMenu: readClassicEdition(),
       lokBackgroundEnabled: true,
       stormAngle: 0,
        menuSimulator: true,
@@ -336,7 +337,7 @@ export default function KineticSouls() {
       chaosMode: false,
       chaosTimer: 0,
       barriers: [],
-      aiAggressive: false, // FEATURE: Toggle for aggressive AI vs. physics bounce
+      aiAggressive: !readClassicEdition(), // Modern fights; Classic keeps bounce-only. FEATURE: Toggle for aggressive AI vs. physics bounce
       showVersionText: true, // FEATURE: Toggle for version text overlay
       // XXL MODE (Environment Scaling)
       xxlMode: false,
@@ -373,6 +374,10 @@ export default function KineticSouls() {
      bossKills: 0,
      riftPortalCooldown: 0,
    });
+
+  const appliedClassicRef = useRef(stateRef.current.classicMenu);
+  const lastScreenRef = useRef<ScreenState>("menu");
+  const xxlFromButtonRef = useRef(false);
 
   const selectKineticModelStyle = useCallback((style: unknown) => {
     if (!isKineticModelStyle(style)) return;
@@ -496,7 +501,7 @@ export default function KineticSouls() {
     lokCoinsRef.current = 15420;
     setPassport({
       connected: true,
-      username: "Eric_GSix",
+      username: "Lok_GSix",
       lokCoins: 15420,
       equippedBackground: bgUrl,
       inventory: [
@@ -650,9 +655,16 @@ export default function KineticSouls() {
   /**
    * Initializes and starts a new game based on current configuration refs.
    */
-  const startGame = useCallback((xxl: boolean = false) => {
+  const startGame = useCallback((xxl?: boolean) => {
     // Bug Fix: Safely catching resetCharIdCounter() to prevent TypeError crashes if Spawner.ts isn't fully updated
     try { resetCharIdCounter(); } catch(e) { console.warn("resetCharIdCounter missing"); }
+    if (xxl === true) {
+      stateRef.current.xxlMode = true;
+      xxlFromButtonRef.current = true;
+    } else if (xxl === false && xxlFromButtonRef.current) {
+      stateRef.current.xxlMode = false;
+      xxlFromButtonRef.current = false;
+    }
     if (!stateRef.current.optPool) {
       dataRef.chars.current = [];
       dataRef.parts.current = [];
@@ -832,6 +844,19 @@ export default function KineticSouls() {
       timeRef.last.current = timestamp;
       const screen = screenRef.current;
       const state = stateRef.current;
+
+      // Edition can be flipped from the menu button or from Settings.
+      if (state.classicMenu !== appliedClassicRef.current) {
+        appliedClassicRef.current = state.classicMenu;
+        state.aiAggressive = !state.classicMenu;
+        writeClassicEdition(state.classicMenu);
+        setTick((t) => t + 1);
+      }
+      // The HTML overlays depend on the screen, so re-render when it changes.
+      if (screen !== lastScreenRef.current) {
+        lastScreenRef.current = screen;
+        setTick((t) => t + 1);
+      }
 
       const fpsMulti = (state.fpsTarget || 60) / 60;
       const subDtRaw = dtRaw / fpsMulti;
@@ -1085,7 +1110,7 @@ export default function KineticSouls() {
                  boss.hp = boss.maxHp;
                  boss.scale *= (1 + state.bossWave * 0.2); // 20% larger per wave
                  
-                 if (!state.optPool || boss.id >= getCharIdCounter() - 1) {
+                 {
                    dataRef.chars.current.push(boss);
                  }
                }
@@ -1143,7 +1168,7 @@ export default function KineticSouls() {
               if (Math.random() < 0.6) {
                 const { x, y } = getDynamicSpawn(3, state);
                 const b = spawnCharacter(3, state.modifier, dataRef.chars.current, state.optSmartSpawn, state.optPool, "none", state.fighterSpeed, x, y, "bounty");
-                if (!state.optPool || b.id >= getCharIdCounter() - 1) dataRef.chars.current.push(b);
+                dataRef.chars.current.push(b);
               }
             }
           }
@@ -1166,7 +1191,7 @@ export default function KineticSouls() {
                 const { x, y } = getDynamicSpawn(2, state);
                 const newC = spawnCharacter(2, state.modifier, dataRef.chars.current, state.optSmartSpawn, state.optPool, state.weaponStyle, state.fighterSpeed, x, y, rK, p2SkinRef.current, isBossK);
                 newC.vx = -8 - Math.random() * 4; newC.vy = (Math.random() - 0.5) * 4;
-                if (!state.optPool || newC.id >= getCharIdCounter() - 1) dataRef.chars.current.push(newC);
+                dataRef.chars.current.push(newC);
               }
             }
 
@@ -1177,7 +1202,7 @@ export default function KineticSouls() {
                  const newC = spawnCharacter(randomTeam, state.modifier, dataRef.chars.current, false, state.optPool, state.weaponStyle, state.fighterSpeed, x, y);
                  newC.vx = (Math.random() - 0.5) * 8;
                  newC.vy = (Math.random() - 0.5) * 8;
-                 if (!state.optPool || newC.id >= getCharIdCounter() - 1) dataRef.chars.current.push(newC);
+                 dataRef.chars.current.push(newC);
               }
             }
 
@@ -1188,7 +1213,7 @@ export default function KineticSouls() {
                 const { x, y } = getDynamicSpawn(1, state);
                 const newC = spawnCharacter(1, state.modifier, dataRef.chars.current, state.optSmartSpawn, state.optPool, state.weaponStyle, state.fighterSpeed, x, y, birthTypeRef.current, p1SkinRef.current);
                 newC.vx = 8 + Math.random() * 4; newC.vy = (Math.random() - 0.5) * 4;
-                if (!state.optPool || newC.id >= getCharIdCounter() - 1) dataRef.chars.current.push(newC);
+                dataRef.chars.current.push(newC);
               }
             }
             
@@ -1206,7 +1231,7 @@ export default function KineticSouls() {
                     const npcType = ["standard", "tank", "assassin", "ninja"][i % 4] as KineticType;
                     const newC = spawnCharacter(2, state.modifier, dataRef.chars.current, state.optSmartSpawn, state.optPool, state.weaponStyle, state.fighterSpeed, x, y, npcType, p2SkinRef.current, false);
                     newC.vx = -8 - Math.random() * 4; newC.vy = (Math.random() - 0.5) * 4;
-                    if (!state.optPool || newC.id >= getCharIdCounter() - 1) dataRef.chars.current.push(newC);
+                    dataRef.chars.current.push(newC);
                   }
                 }
               } else {
@@ -1219,7 +1244,7 @@ export default function KineticSouls() {
           const dt = subDtRaw * state.timeScale * devSpeedMult * 0.016;
           const DRAG = state.environment === "ice" ? 0.998 : state.environment === "bouncy" ? 1.0 : 0.985;
           let GRAVITY = 0;
-          if (state.optGravity) {
+          if (state.optGravity || state.antiGravity || state.moonGravity || state.optStandardGravity) {
             if (state.antiGravity) GRAVITY = -0.15;
             else if (state.moonGravity) GRAVITY = 0.1;
             else if ((state as any).optStandardGravity) GRAVITY = 0.2;
@@ -1334,7 +1359,7 @@ export default function KineticSouls() {
                 }
               }
               if (state.modifier === "time_distortion") {
-                const distort = Math.sin(timestamp * 0.005 + c.id) * 0.5 + 1;
+                const distort = 1 + Math.sin(timestamp * 0.005 + c.id) * 0.02;
                 c.vx *= distort; c.vy *= distort;
               }
               if (state.modifier === "chaos_vortex") {
@@ -1357,7 +1382,6 @@ export default function KineticSouls() {
                  c.vy += Math.cos(timestamp * 0.001 + c.x * 0.01) * 0.5;
               }
               if (state.environment === "void_storm") {
-                 c.hp -= 0.02 * state.timeScale;
                  if (c.hp > 1) { // Prevent instant death at 1hp
                    c.hp -= 0.02 * state.timeScale;
                    if (c.hp < 1) c.hp = 1;
@@ -1365,7 +1389,6 @@ export default function KineticSouls() {
                  c.vx *= 1.01; c.vy *= 1.01;
               }
 
-              updateBehaviors(dataRef.chars.current, state, dtRaw, dataRef.parts.current, spawnText, dataRef.bombs.current, timestamp);
             }
 
             void dt;
@@ -1471,6 +1494,12 @@ export default function KineticSouls() {
                }
             }
           }
+
+          // Once per frame. The quiet menu demo never hunts.
+          const aggressive = state.aiAggressive;
+          if (isPeacefulMenu) state.aiAggressive = false;
+          updateBehaviors(dataRef.chars.current, state, dtRaw, dataRef.parts.current, spawnText, dataRef.bombs.current, timestamp);
+          state.aiAggressive = aggressive;
 
           // ─── COLLISION RESOLUTION ──────────────────────────────────────────
           const chars = dataRef.chars.current;
@@ -1983,7 +2012,7 @@ export default function KineticSouls() {
                 if (screen === "game") {
                   if (state.modifier === "necromancy" && c.team !== 5) {
                   const zombie = spawnCharacter(5, state.modifier, dataRef.chars.current, false, state.optPool, "none", state.fighterSpeed, c.x, c.y, "zombie");
-                  if (!state.optPool || zombie.id >= getCharIdCounter() - 1) dataRef.chars.current.push(zombie);
+                  dataRef.chars.current.push(zombie);
                 }
 
                   if (state.explodingCorpses) {
@@ -2003,7 +2032,7 @@ export default function KineticSouls() {
                       spawnText(killer.x, killer.y - 30, "+1", "#ff4444");
                     }
                     const feedMsg = c.isBoss
-                      ? `👑 BOSS eliminated by Team ${killer.team}!`
+                      ? `BOSS eliminated by Team ${killer.team}!`
                       : `Team ${killer.team} eliminated ${c.kineticType}`;
                   ObjectPoolSystem.acquire(
                     dataRef.feed.current, state.optPool, 0,
@@ -2197,7 +2226,7 @@ export default function KineticSouls() {
         camRef.current.y += (targetY - camRef.current.y) * camSpeed;
         camRef.current.zoom += (targetZoom - camRef.current.zoom) * (camSpeed * 0.75); // Slightly slower zoom vs pan
 
-          drawWorld(ctx, state, {
+          if (screen === "game" || (screen === "menu" && state.menuSimulator)) drawWorld(ctx, state, {
             chars: dataRef.chars.current,
             parts: dataRef.parts.current,
             ghosts: dataRef.ghosts.current,
@@ -2329,7 +2358,7 @@ export default function KineticSouls() {
 
             ctx.fillStyle = "rgba(255,200,0,0.7)";
             ctx.font = "11px monospace";
-            ctx.fillText(`⚡ Dir: ${state.directorScore}`, ARENA_W / 2, 44);
+            ctx.fillText(`Dir: ${state.directorScore}`, ARENA_W / 2, 44);
 
             if (state.modifier !== "none") {
               ctx.fillStyle = "#ffaa00";
@@ -2539,7 +2568,7 @@ export default function KineticSouls() {
           // Velocity Cam Cinematic Overlay
           ctx.fillStyle = "rgba(0,0,0,0.8)"; ctx.fillRect(0, SCOREBOARD_H, ARENA_W, 60);
           ctx.fillStyle = "#ff00ff"; ctx.font = "bold 24px monospace"; ctx.textAlign = "center";
-          ctx.fillText("🎥 VELOCITY CAM: HIGHEST IMPACT KILL", ARENA_W / 2, SCOREBOARD_H + 25);
+          ctx.fillText("VELOCITY CAM: HIGHEST IMPACT KILL", ARENA_W / 2, SCOREBOARD_H + 25);
           ctx.fillStyle = "#fff"; ctx.font = "14px monospace";
           ctx.fillText(`Impact Force: ${Math.floor(replay.maxV)}  |  Playback: ${Math.floor((refReplayPlaybackIdx.current / replay.frames.length) * 100)}%`, ARENA_W / 2, SCOREBOARD_H + 45);
 
@@ -2759,8 +2788,19 @@ export default function KineticSouls() {
       {screenRef.current === "menu" && (
         <button
           type="button"
+          aria-pressed={stateRef.current.classicMenu}
+          onClick={() => { stateRef.current.classicMenu = !stateRef.current.classicMenu; setTick((t) => t + 1); }}
+          style={{ position: "absolute", top: 56, left: 12, zIndex: 110, padding: "8px 14px", background: "#5947a4", color: "#fff", border: "1px solid #9a86f0", borderRadius: 4, fontFamily: "monospace", fontWeight: "bold", fontSize: 11, cursor: "pointer" }}
+        >
+          {stateRef.current.classicMenu ? "SWITCH TO MODERN" : "SWITCH TO CLASSIC"}
+        </button>
+      )}
+
+      {screenRef.current === "menu" && (
+        <button
+          type="button"
           onClick={() => setShowHowToPlay(true)}
-          style={{ position: "absolute", top: 54, left: "50%", transform: "translateX(-50%)", zIndex: 110, padding: "8px 14px", background: "rgba(12,12,24,0.9)", color: "#fff", border: "1px solid rgba(255,255,255,0.35)", borderRadius: 4, fontFamily: "monospace", fontWeight: "bold", fontSize: 11, cursor: "pointer" }}
+          style={{ position: "absolute", top: 96, left: 12, zIndex: 110, padding: "8px 14px", background: "rgba(12,12,24,0.9)", color: "#fff", border: "1px solid rgba(255,255,255,0.35)", borderRadius: 4, fontFamily: "monospace", fontWeight: "bold", fontSize: 11, cursor: "pointer" }}
         >
           HOW TO PLAY
         </button>
@@ -2775,7 +2815,7 @@ export default function KineticSouls() {
               <li>Choose a timer or score match, then press Start Game.</li>
               <li>Press <strong>A</strong> to spawn Player 1 and <strong>L</strong> to spawn Player 2. Fighters battle automatically; spawn more to build each side.</li>
               <li>Press <strong>Esc</strong> to pause or resume. On touch screens, open <strong>Mobile UI</strong> for spawn and pause controls.</li>
-              <li>Open Settings to pick a fighter look. <strong>V2 / HD</strong> is the default; your choice applies to every fighter.</li>
+              <li>Open Settings to pick a fighter look. <strong>Block</strong> is the default; your choice applies to every fighter.</li>
             </ol>
             <div style={{ display: "flex", gap: 10, marginTop: 22, justifyContent: "flex-end", flexWrap: "wrap" }}>
               <button type="button" autoFocus onClick={dismissHowToPlay} style={{ padding: "10px 14px", background: "transparent", color: "#d4d0e5", border: "1px solid #514d66", cursor: "pointer", fontFamily: "monospace" }}>CLOSE</button>
@@ -2790,7 +2830,7 @@ export default function KineticSouls() {
         <div style={{ position: "absolute", top: 12, left: 12, zIndex: 100 }}>
           {passport.connected ? (
             <div style={{ padding: "8px 12px", background: "rgba(255, 215, 0, 0.15)", border: "1px solid #ffd700", borderRadius: "4px", color: "#ffd700", fontSize: "12px", fontFamily: "monospace", fontWeight: "bold", backdropFilter: "blur(4px)" }}>
-              🏅 {passport.username} · {lokCoinsRef.current} LoK Coins
+              {passport.username} · {lokCoinsRef.current} LoK Coins
               <button onClick={() => setShowTitleShop(!showTitleShop)} style={{ marginLeft: "8px", background: "transparent", border: "none", color: "#ffd700", cursor: "pointer", fontSize: "10px" }}>
                 {showTitleShop ? "CLOSE" : "TITLES"}
               </button>
@@ -2834,7 +2874,7 @@ export default function KineticSouls() {
                <div style={{ color: "#ffd700", fontFamily: "monospace", fontWeight: "bold" }}>{pack.name}</div>
                <div style={{ color: "#aaa", fontSize: "11px" }}>{pack.desc}</div>
                <div style={{ color: purchasedTitles.includes(pack.id) ? "#00ff88" : "#ff4444", fontSize: "11px", marginTop: "4px" }}>
-                 {purchasedTitles.includes(pack.id) ? "✓ OWNED" : `${pack.coins} LoK Coins`}
+                 {purchasedTitles.includes(pack.id) ? "OWNED" : `${pack.coins} LoK Coins`}
                </div>
              </div>
            ))}
@@ -2859,7 +2899,7 @@ export default function KineticSouls() {
           `}</style>
           
           <h2 style={{ color: "#ffd700", fontFamily: "monospace", margin: "0 0 20px 0", textShadow: "0 0 10px rgba(255,215,0,0.5)", fontSize: "24px" }}>
-            {stateRef.current.opponent === "host" ? "🌐 HOSTING GAME" : "🔗 JOIN GAME"}
+            {stateRef.current.opponent === "host" ? "HOSTING GAME" : "JOIN GAME"}
           </h2>
 
           {stateRef.current.opponent === "host" ? (
@@ -2871,7 +2911,7 @@ export default function KineticSouls() {
               
               {isLoadingLink ? (
                  <div style={{ color: "#ffd700", fontSize: "12px", marginBottom: "20px", display: "flex", alignItems: "center", gap: "6px", fontFamily: "monospace" }}>
-                    <div style={{ animation: "pulse-dot 1s infinite" }}>⏳</div> Generating secure link...
+                    <div style={{ animation: "pulse-dot 1s infinite" }}></div> Generating secure link...
                  </div>
               ) : (
                  <button onClick={() => {
@@ -2937,14 +2977,14 @@ export default function KineticSouls() {
       {/* Landscape Enforcement Overlay for Mobile */}
       {isPortrait && (
         <div style={{ position: "absolute", inset: 0, background: "rgba(10, 5, 15, 0.98)", zIndex: 99999, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "#ffd700", fontFamily: "monospace", textAlign: "center", padding: "20px", backdropFilter: "blur(10px)" }}>
-          <div style={{ fontSize: "64px", marginBottom: "20px", transform: "rotate(-90deg)" }}>📱</div>
+          <div aria-hidden="true" style={{ width: 40, height: 68, border: "3px solid currentColor", borderRadius: 8, marginBottom: 20, transform: "rotate(-90deg)" }} />
           <h2 style={{ fontSize: "28px", marginBottom: "10px", textShadow: "0 0 15px rgba(255,215,0,0.6)" }}>ROTATE DEVICE</h2>
           <p style={{ color: "#fff", fontSize: "14px", maxWidth: "80%", lineHeight: 1.5 }}>Kinetic Souls is optimized for Landscape viewing. Please rotate your phone to access the Ultimate Sandbox.</p>
         </div>
       )}
 
       {/* Sleek Mobile & App HUD */}
-      <div style={{ position: "absolute", top: 12, right: 12, display: "flex", gap: "10px", zIndex: 100 }}>
+      <div style={{ position: "absolute", top: screenRef.current === "game" ? 68 : 12, right: 12, display: screenRef.current === "menu" || screenRef.current === "game" ? "flex" : "none", gap: "10px", zIndex: 100 }}>
         {deferredPrompt && (
           <button 
             onClick={async () => {
@@ -2954,14 +2994,14 @@ export default function KineticSouls() {
             }} 
             style={{ background: "rgba(0, 150, 255, 0.2)", color: "#55aaff", border: "1px solid #55aaff", padding: "8px 16px", fontSize: "12px", fontFamily: "monospace", fontWeight: "bold", borderRadius: "24px", cursor: "pointer", backdropFilter: "blur(4px)", boxShadow: "0 4px 10px rgba(0,0,0,0.5)" }}
           >
-            📲 INSTALL APP
+            INSTALL APP
           </button>
         )}
         <button 
           onClick={() => setShowLiveMenu(v => !v)} 
           style={{ background: showLiveMenu ? "rgba(255, 215, 0, 0.3)" : "rgba(20, 15, 5, 0.7)", color: "#ffd700", border: "1px solid #ffd700", padding: "8px 16px", fontSize: "12px", fontFamily: "monospace", fontWeight: "bold", borderRadius: "24px", cursor: "pointer", backdropFilter: "blur(4px)", boxShadow: "0 4px 10px rgba(0,0,0,0.5)" }}
         >
-          ⚙️ LOK MODS
+          LOK MODS
         </button>
         <button 
           onClick={() => setShowMobileUI(v => !v)} 
@@ -2981,7 +3021,7 @@ export default function KineticSouls() {
             textShadow: showMobileUI ? "0 1px 2px rgba(0,0,0,0.8)" : "none"
           }}
         >
-          {showMobileUI ? "✨ HUD ACTIVE" : "📱 MOBILE UI"}
+          {showMobileUI ? "HUD ACTIVE" : "MOBILE UI"}
         </button>
       </div>
 
@@ -3033,7 +3073,7 @@ export default function KineticSouls() {
           {/* Sidebar Menu Header */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255, 215, 0, 0.3)', paddingBottom: '10px' }}>
             <h3 style={{ margin: 0, color: '#ffd700', fontSize: '14px', display: 'flex', alignItems: 'center', gap: '6px', textShadow: '0 0 5px rgba(255, 215, 0, 0.5)', lineHeight: 1.2, textTransform: "uppercase" }}>
-              <span style={{ color: '#ff8800', fontSize: '18px' }}>⚡</span> LoK Modifiers <span style={{ color: '#ff8800', fontSize: '18px' }}>⚡</span>
+              LoK Modifiers
             </h3>
             <button onClick={() => setShowLiveMenu(false)} style={{ background: 'transparent', border: 'none', color: '#ff4444', cursor: 'pointer', fontSize: '18px', fontWeight: 'bold' }}>✕</button>
           </div>
@@ -3067,7 +3107,7 @@ export default function KineticSouls() {
             (stateRef.current as any).menuSimMode = newSimMode;
 
             setTick((t) => t + 1);
-          }} style={{ background: "rgba(255, 68, 68, 0.2)", color: "#ff4444", border: "1px solid #ff4444", padding: "10px", fontSize: "12px", cursor: "pointer", borderRadius: 4, fontWeight: "bold", width: "100%", marginBottom: "10px" }}>🏠 EXIT TO MAIN MENU</button>
+          }} style={{ background: "rgba(255, 68, 68, 0.2)", color: "#ff4444", border: "1px solid #ff4444", padding: "10px", fontSize: "12px", cursor: "pointer", borderRadius: 4, fontWeight: "bold", width: "100%", marginBottom: "10px" }}>EXIT TO MAIN MENU</button>
 
           {/* Sidebar Menu Inputs */}
           <div style={{ display: "flex", gap: "6px" }}>
@@ -3092,7 +3132,7 @@ export default function KineticSouls() {
             {renderSleekSelect("Menu Sim", (stateRef.current as any).menuSimMode || "peaceful", ["peaceful", "aggressive", "fill", "overload", "theme_cycler"], { peaceful: "Peaceful", aggressive: "Aggressive", fill: "Fill Screen", overload: "Overload", theme_cycler: "Theme Cycler" }, (v) => (stateRef.current as any).menuSimMode = v)}
           </div>
 
-          <h4 style={{ margin: "4px 0 0 0", color: "#ffaa00", fontSize: "12px", borderBottom: "1px solid #ffaa00", paddingBottom: "2px" }}>⚙️ VISUALS & OPTS</h4>
+          <h4 style={{ margin: "4px 0 0 0", color: "#ffaa00", fontSize: "12px", borderBottom: "1px solid #ffaa00", paddingBottom: "2px" }}>VISUALS & OPTS</h4>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px" }}>
           {renderSleekToggle("Tactical Map", "#66aaff", stateRef.current.hud, (v) => stateRef.current.hud = v)}
             {renderSleekToggle("Motion Trails", "#66aaff", stateRef.current.trails, (v) => stateRef.current.trails = v)}
@@ -3108,7 +3148,6 @@ export default function KineticSouls() {
             {renderSleekToggle("AI Aggression", "#55ff55", (stateRef.current as any).aiAggressive, (v) => (stateRef.current as any).aiAggressive = v)}
             {renderSleekToggle("Standard Gravity", "#55ff55", (stateRef.current as any).optStandardGravity, (v) => (stateRef.current as any).optStandardGravity = v)}
             {renderSleekToggle("Aggro Magnet", "#55ff55", stateRef.current.aiMagnetic, (v) => stateRef.current.aiMagnetic = v)}
-            {renderSleekToggle("AI Dashing", "#55ff55", !!(stateRef.current as any).aiDash, (v) => (stateRef.current as any).aiDash = v)}
             {renderSleekToggle("Moon Gravity", "#55ff55", stateRef.current.moonGravity, (v) => stateRef.current.moonGravity = v)}
             {renderSleekToggle("Anti-Gravity", "#55ff55", stateRef.current.antiGravity, (v) => stateRef.current.antiGravity = v)}
             {renderSleekToggle("Slo-Mo Kills", "#55ff55", stateRef.current.sloMoKills, (v) => stateRef.current.sloMoKills = v)}
@@ -3122,14 +3161,11 @@ export default function KineticSouls() {
             {renderSleekToggle("Delta Physics", "#55ff55", stateRef.current.optDelta, (v) => stateRef.current.optDelta = v)}
             {renderSleekToggle("Gravity FX", "#55ff55", stateRef.current.optGravity, (v) => stateRef.current.optGravity = v)}
             {renderSleekToggle("DEV Hitboxes", "#ff0000", stateRef.current.devMode, (v) => stateRef.current.devMode = v)}
-            {renderSleekToggle("Dim. Knockout", "#ff00ff", stateRef.current.dimKnockout, (v) => stateRef.current.dimKnockout = v)}
-            {renderSleekToggle("Arena Title", "#ffaaee", stateRef.current.arenaTitle, (v) => stateRef.current.arenaTitle = v)}
-            {renderSleekToggle("Passport Border", "#ffd700", stateRef.current.passportBorder, (v) => stateRef.current.passportBorder = v)}
           </div>
 
           {stateRef.current.devMode && (
             <>
-              <h4 style={{ margin: "4px 0 0 0", color: "#00ff00", fontSize: "12px", borderBottom: "1px solid #00ff00", paddingBottom: "2px" }}>🛠️ DEV MENU</h4>
+              <h4 style={{ margin: "4px 0 0 0", color: "#00ff00", fontSize: "12px", borderBottom: "1px solid #00ff00", paddingBottom: "2px" }}>DEV MENU</h4>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px" }}>
                 {renderSleekToggle("Infinite Spawns", "#00ff00", !!(stateRef.current as any).devInfiniteSpawns, (v) => (stateRef.current as any).devInfiniteSpawns = v)}
                 <button onClick={() => { dataRef.chars.current.forEach(c => { if (!c.dead) c.hp = 0; }); setTick(t=>t+1); }} style={{ background: "rgba(0,255,0,0.2)", color: "#00ff00", border: "1px solid #00ff00", borderRadius: "4px", fontSize: "10px", cursor: "pointer", fontWeight: "bold" }}>KILL ALL</button>
@@ -3141,7 +3177,7 @@ export default function KineticSouls() {
             </>
           )}
 
-          <h4 style={{ margin: "4px 0 0 0", color: "#ff44aa", fontSize: "12px", borderBottom: "1px solid #ff44aa", paddingBottom: "2px" }}>⚡ MIRACLES & SPAWNER</h4>
+          <h4 style={{ margin: "4px 0 0 0", color: "#ff44aa", fontSize: "12px", borderBottom: "1px solid #ff44aa", paddingBottom: "2px" }}>MIRACLES & SPAWNER</h4>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px" }}>
             {renderSleekSelect("God Action", godAction, Object.keys(godActionMap), godActionMap, setGodAction)}
             {renderSleekSelect("Target Team", godTarget, [0, 1, 2, 3, 4, 5], {0:"All Teams",1:"Team 1",2:"Team 2",3:"Team 3",4:"Team 4",5:"Team 5(Z)"}, setGodTarget)}
@@ -3149,7 +3185,7 @@ export default function KineticSouls() {
           
           <button onClick={() => {
             dataRef.chars.current.forEach((c) => {
-              if (!c.dead && (godTarget === 0 || c.team === godTarget)) {
+              if ((godAction === "revive" ? c.dead : !c.dead) && (godTarget === 0 || c.team === godTarget)) {
                 if (godAction === "smite") c.hp = 0;
                 else if (godAction === "heal") c.hp = c.maxHp;
                 else if (godAction === "freeze") { c.vx = 0; c.vy = 0; c.stunTime = 3000; }
@@ -3157,11 +3193,11 @@ export default function KineticSouls() {
                 else if (godAction === "ascend") { c.scale *= 1.3; c.hp = c.maxHp; c.isBoss = true; }
                 else if (godAction === "mutate") { c.weapon = getRandomWeapon(); }
                 else if (godAction === "infect") { c.kineticType = "zombie"; c.team = 5; }
-                else if (godAction === "revive" && c.dead) { c.dead = false; c.hp = c.maxHp; }
+                else if (godAction === "revive") { c.dead = false; c.hp = c.maxHp; }
               }
             });
             setTick((t) => t + 1);
-          }} style={{ background: "#cc3300", color: "#fff", border: "1px solid #ff4444", padding: "8px", fontSize: "11px", cursor: "pointer", borderRadius: 4, fontWeight: "bold", width: "100%", boxShadow: "0 0 10px rgba(204,51,0,0.5)" }}>⚡ EXECUTE MIRACLE</button>
+          }} style={{ background: "#cc3300", color: "#fff", border: "1px solid #ff4444", padding: "8px", fontSize: "11px", cursor: "pointer", borderRadius: 4, fontWeight: "bold", width: "100%", boxShadow: "0 0 10px rgba(204,51,0,0.5)" }}>EXECUTE MIRACLE</button>
 
           {renderSleekSelect("Spawn Kinetic", birthType, Object.keys(birthMap), birthMap, setBirthType)}
 
@@ -3171,7 +3207,7 @@ export default function KineticSouls() {
           </div>
           
           <div style={{ display: "flex", gap: "6px" }}>
-            <button onClick={() => { stateRef.current.paused = !stateRef.current.paused; setTick((t) => t + 1); }} style={{ background: "#224488", color: "#fff", border: "1px solid #4466ff", padding: "6px", fontSize: "11px", cursor: "pointer", borderRadius: 4, fontWeight: "bold", flex: 1 }}>⏸ PAUSE</button>
+            <button onClick={() => { stateRef.current.paused = !stateRef.current.paused; setTick((t) => t + 1); }} style={{ background: "#224488", color: "#fff", border: "1px solid #4466ff", padding: "6px", fontSize: "11px", cursor: "pointer", borderRadius: 4, fontWeight: "bold", flex: 1 }}>PAUSE</button>
             <button onClick={() => { dataRef.parts.current = []; setTick((t) => t + 1); }} style={{ background: "#333", color: "#aaa", border: "1px solid #666", padding: "6px", fontSize: "11px", cursor: "pointer", borderRadius: 4, fontWeight: "bold", flex: 1 }}>CLEAN FX</button>
           </div>
         </div>
@@ -3219,7 +3255,7 @@ export default function KineticSouls() {
           aria-label="Fighter model style"
           style={{ position: "absolute", width: 1, height: 1, padding: 0, margin: -1, overflow: "hidden", clip: "rect(0, 0, 0, 0)", whiteSpace: "nowrap", border: 0 }}
         >
-          <span aria-live="polite">Selected fighter model: {KINETIC_MODEL_OPTIONS.find((option) => option.id === stateRef.current.kineticStyle)?.label ?? "V2 / HD"}</span>
+          <span aria-live="polite">Selected fighter model: {KINETIC_MODEL_OPTIONS.find((option) => option.id === stateRef.current.kineticStyle)?.label ?? "Block"}</span>
           {KINETIC_MODEL_OPTIONS.map((option) => (
             <button
               key={option.id}
@@ -3280,7 +3316,7 @@ export default function KineticSouls() {
       />
 
       {/* Skin Picker Row */}
-      {!showMobileUI && (
+      {!showMobileUI && screenRef.current === "menu" && (
       <div
         style={{
           position: "absolute",
@@ -3289,7 +3325,7 @@ export default function KineticSouls() {
           transform: "translateX(-50%)",
           display: "flex",
           flexDirection: "column",
-          alignItems: "center",
+          alignItems: stateRef.current.classicMenu ? "center" : "flex-end",
           zIndex: 50,
           width: "100%",
           maxWidth: ARENA_W,
@@ -3391,7 +3427,7 @@ export default function KineticSouls() {
           }}
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <span style={{ color: "#ffd700", fontSize: "12px", fontFamily: "monospace", fontWeight: "bold" }}>🎵 LOK MEDIA PLAYER</span>
+            <span style={{ color: "#ffd700", fontSize: "12px", fontFamily: "monospace", fontWeight: "bold" }}>LOK MEDIA PLAYER</span>
             <button onClick={() => setShowMediaPlayer(false)} style={{ background: "transparent", color: "#ff4444", border: "none", cursor: "pointer", fontWeight: "bold", fontSize: "14px" }}>✕</button>
           </div>
           <input
@@ -3408,16 +3444,17 @@ export default function KineticSouls() {
         </div>
       )}
 
-      {showMobileUI && (
-        <div style={{ position: "absolute", bottom: 10, display: "flex", flexDirection: "column", gap: 12, width: "100%", padding: "0 20px", boxSizing: "border-box", zIndex: 100, pointerEvents: "none" }}>
+      {showMobileUI && screenRef.current === "game" && (
+        <div className="ks-touch" style={{ position: "absolute", bottom: 10, display: "flex", flexDirection: "column", gap: 12, width: "100%", padding: "0 20px", boxSizing: "border-box", zIndex: 100, pointerEvents: "none" }}>
           
+          <style>{"@media (max-height:500px){.ks-touch{flex-direction:row!important;flex-wrap:wrap;justify-content:center;gap:6px!important}.ks-touch>div{display:contents!important}.ks-touch button{flex:0 0 auto!important;padding:8px 12px!important;font-size:11px!important;opacity:.85}}"}</style>
           {/* NEW: Horizontal Quick Access Dock within Mobile UI */}
           <div style={{ display: "flex", gap: 12, justifyContent: "space-between", width: "100%", pointerEvents: "auto" }}>
             <button
               onClick={() => setShowMediaPlayer(v => !v)}
               style={{ background: showMediaPlayer ? "rgba(255, 215, 0, 0.4)" : "rgba(30,30,30,0.8)", color: "#ffd700", border: "1px solid #ffd700", padding: "10px", fontSize: "12px", fontFamily: "monospace", fontWeight: "bold", borderRadius: "8px", cursor: "pointer", backdropFilter: "blur(4px)", flex: 1, touchAction: "none" }}
             >
-              🎵 MEDIA
+              MEDIA
             </button>
             <button
               onClick={() => {
@@ -3432,7 +3469,7 @@ export default function KineticSouls() {
               }}
               style={{ background: "rgba(30,30,30,0.8)", color: "#fff", border: "1px solid rgba(255,255,255,0.4)", padding: "10px", fontSize: "12px", fontFamily: "monospace", fontWeight: "bold", borderRadius: "8px", cursor: "pointer", backdropFilter: "blur(4px)", flex: 1, touchAction: "none", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
             >
-              🎨 {themeMap[stateRef.current.theme] || "THEME"}
+              {themeMap[stateRef.current.theme] || "THEME"}
             </button>
           </div>
 
@@ -3487,19 +3524,19 @@ export default function KineticSouls() {
               onTouchEnd={(e) => { e.preventDefault(); setGodAction('smite'); }}
               onTouchCancel={(e) => { e.preventDefault(); setGodAction('smite'); }}
               style={{ padding: "12px", borderRadius: "24px", color: "#fff", background: godAction === 'area_lock' ? '#3b82f6' : 'rgba(30,30,30,0.8)', border: "1px solid rgba(255,255,255,0.2)", touchAction: "none", userSelect: "none", fontWeight: "bold", flex: 1, backdropFilter: "blur(4px)" }}
-            >🔒 Lock</button>
+            >Lock</button>
             <button 
               style={{ padding: "12px", borderRadius: "24px", color: "#fff", background: godAction === 'architect_pen' ? '#22c55e' : 'rgba(30,30,30,0.8)', border: "1px solid rgba(255,255,255,0.2)", touchAction: "none", userSelect: "none", fontWeight: "bold", flex: 1, backdropFilter: "blur(4px)" }}
               onTouchStart={(e) => { e.preventDefault(); setGodAction('architect_pen'); }}
               onTouchEnd={(e) => { e.preventDefault(); setGodAction('smite'); }}
               onTouchCancel={(e) => { e.preventDefault(); setGodAction('smite'); }}
-            >🚧 Pen</button>
+            >Pen</button>
             <button 
               style={{ padding: "12px", borderRadius: "24px", color: "#fff", background: godAction === 'marionette' ? '#a855f7' : 'rgba(30,30,30,0.8)', border: "1px solid rgba(255,255,255,0.2)", touchAction: "none", userSelect: "none", fontWeight: "bold", flex: 1, backdropFilter: "blur(4px)" }}
               onTouchStart={(e) => { e.preventDefault(); setGodAction('marionette'); }}
               onTouchEnd={(e) => { e.preventDefault(); setGodAction('smite'); }}
               onTouchCancel={(e) => { e.preventDefault(); setGodAction('smite'); }}
-            >🎭 Puppet</button>
+            >Puppet</button>
           </div>
           <div style={{ display: "flex", gap: 12, justifyContent: "space-between", width: "100%", pointerEvents: "auto" }}>
             <button
@@ -3508,7 +3545,7 @@ export default function KineticSouls() {
               onClick={() => setShowLiveMenu(v => !v)}
               style={{ padding: "10px", borderRadius: "8px", color: "#ffd700", background: showLiveMenu ? "rgba(255,215,0,0.2)" : "rgba(30,30,30,0.8)", border: "1px solid #ffd700", fontWeight: "bold", flex: 1, cursor: "pointer", touchAction: "none" }}
             >
-              ⚙️ LIVE MODS
+              LIVE MODS
             </button>
             <button
               type="button"
@@ -3516,14 +3553,14 @@ export default function KineticSouls() {
               onClick={() => { stateRef.current.paused = !stateRef.current.paused; setTick(t=>t+1); }}
               style={{ padding: "10px", borderRadius: "8px", color: "#fff", background: "rgba(30,30,30,0.8)", border: "1px solid rgba(255,255,255,0.2)", fontWeight: "bold", flex: 1, cursor: "pointer", touchAction: "none" }}
             >
-              {stateRef.current.paused ? "▶ RESUME" : "⏸ PAUSE"}
+              {stateRef.current.paused ? "▶ RESUME" : "PAUSE"}
             </button>
           </div>
         </div>
       )}
       
       {/* FEATURE: Persistent Version Text */}
-      {(stateRef.current as any).showVersionText && (
+      {screenRef.current === "game" && stateRef.current.showVersionText && (
         <div style={{
           position: "absolute",
           bottom: "10px",

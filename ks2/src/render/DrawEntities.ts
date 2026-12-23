@@ -1243,7 +1243,7 @@ export function drawHpBar(
       ctx.shadowBlur = 6;
       ctx.shadowColor = "#ffaa00";
     }
-    ctx.fillText("👑 BOSS", c.x, py - 6 * c.scale);
+    ctx.fillText("BOSS", c.x, py - 6 * c.scale);
     ctx.shadowBlur = 0;
   }
 }

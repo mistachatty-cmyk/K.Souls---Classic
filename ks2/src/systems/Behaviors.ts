@@ -1,6 +1,6 @@
 import type { Character, GameState, Particle, Drop } from "../game/types";
 import { pushParticle } from "./Particles";
-import { spawnCharacter, getCharIdCounter } from "./Spawner";
+import { spawnCharacter } from "./Spawner";
 import { GRID_CELL_SIZE } from "../game/constants";
 
 /**
@@ -132,7 +132,7 @@ export function updateBehaviors(
         for(let i=0; i<2; i++) {
           const drone = spawnCharacter(c.team, state.modifier, chars, false, state.optPool, "none", state.fighterSpeed, c.x + (Math.random()-0.5)*40, c.y + (Math.random()-0.5)*40, "zombie");
           drone.maxHp = 1; drone.hp = 1; drone.scale = 0.6;
-          if (!state.optPool || drone.id >= getCharIdCounter() - 1) chars.push(drone);
+          chars.push(drone);
         }
       }
     } else if (c.kineticType === "vampire_lord") {
@@ -140,7 +140,7 @@ export function updateBehaviors(
         c.customTimer = 1;
         for (let i = 0; i < 7; i++) {
           const bat = spawnCharacter(c.team, state.modifier, chars, false, state.optPool, "none", state.fighterSpeed, c.x + (Math.random() - 0.5) * 40, c.y + (Math.random() - 0.5) * 40, "bat", "ghost", false, c.id);
-          if (!state.optPool || bat.id >= getCharIdCounter() - 1) chars.push(bat);
+          chars.push(bat);
         }
       }
     } else if (c.kineticType === "bat" && c.masterId !== undefined) {
@@ -167,7 +167,7 @@ export function updateBehaviors(
         const myCherubs = chars.filter(x => !x.dead && x.kineticType === "cherub" && x.masterId === c.id).length;
         if (myCherubs < 3) {
           const cherub = spawnCharacter(c.team, state.modifier, chars, false, state.optPool, "none", state.fighterSpeed, c.x + (Math.random() - 0.5) * 40, c.y + (Math.random() - 0.5) * 40, "cherub", "ghost", false, c.id);
-          if (!state.optPool || cherub.id >= getCharIdCounter() - 1) chars.push(cherub);
+          chars.push(cherub);
         }
       }
     } else if (c.kineticType === "cherub") {

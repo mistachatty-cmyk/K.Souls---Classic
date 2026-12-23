@@ -999,18 +999,18 @@ export function drawModernMainMenu(
   const col2X = W / 2 + 10;
 
   const modeButtons: { label: string; value: GameMode }[] = [
-    { label: "⏱ Timer", value: "timer" },
-    { label: "🏆 Score", value: "score" },
-    { label: "♾ Unlimited", value: "unlimited" },
-    { label: "🧟 Horde", value: "horde" },
-    { label: "🦠 Infection", value: "infection" },
+    { label: "Timer", value: "timer" },
+    { label: "Score", value: "score" },
+    { label: "Unlimited", value: "unlimited" },
+    { label: "Horde", value: "horde" },
+    { label: "Infection", value: "infection" },
   ];
   const oppButtons: { label: string; value: string }[] = [
-    { label: "👥 PvP", value: "pvp" },
-    { label: "🤖 vs Bot", value: "bot" },
-    { label: "⚔ FFA", value: "ffa" },
-    { label: "🌐 Host Game", value: "host" },
-    { label: "🔗 Join Game", value: "join" },
+    { label: "PvP", value: "pvp" },
+    { label: "vs Bot", value: "bot" },
+    { label: "FFA", value: "ffa" },
+    { label: "Host Game", value: "host" },
+    { label: "Join Game", value: "join" },
   ];
 
   let sY = 130;
@@ -1048,10 +1048,10 @@ export function drawModernMainMenu(
 
   const bigBtns: { label: string; y: number }[] = [
     { label: "▶  START GAME", y: sY },
-    { label: "🌌 XXL ARENA", y: sY + bh + gapY },
-    { label: "⚙  LOK MENU", y: sY + (bh + gapY) * 2 },
-    { label: "🎨 SETTINGS", y: sY + (bh + gapY) * 3 },
-    { label: "📖 BESTIARY", y: sY + (bh + gapY) * 4 },
+    { label: "XXL ARENA", y: sY + bh + gapY },
+    { label: "LOK MENU", y: sY + (bh + gapY) * 2 },
+    { label: "SETTINGS", y: sY + (bh + gapY) * 3 },
+    { label: "BESTIARY", y: sY + (bh + gapY) * 4 },
   ];
   const bbW = 340, bbH = 34;
   const bbX = W / 2 - bbW / 2;
@@ -1247,7 +1247,7 @@ export function drawLokMenu(
   ctx.fillStyle = "#fff";
   ctx.font = "bold 28px monospace";
   ctx.textAlign = "center";
-  ctx.fillText("⚙ LOK GAME MODIFIERS", W / 2, 22);
+  ctx.fillText("LOK GAME MODIFIERS", W / 2, 22);
 
   const valueMap: Record<string, string | boolean> = {
      theme, mod, cam, wep, env, view, aiAggressive: state.aiAggressive
@@ -1286,7 +1286,7 @@ export function drawLokMenu(
     ctx.shadowBlur = 8;
     ctx.shadowColor = "rgba(255, 215, 0, 0.5)";
     ctx.textAlign = "left";
-    ctx.fillText("⚡ " + sec.label, baseX, baseY - 4);
+    ctx.fillText("" + sec.label, baseX, baseY - 4);
     ctx.shadowBlur = 0;
 
     sec.items.forEach((item, i) => {
@@ -1350,20 +1350,11 @@ export const SETTINGS_DATA: {
       { label: "Text Style", key: "floatingTextStyle", type: "cycle", desc: "Change appearance of floating combat text" },
       { label: "Parallax Grid", key: "parallaxGrid", type: "toggle", desc: "Grid has depth and moves with camera" },
       { label: "Reactive Grid", key: "reactiveGrid", type: "toggle", desc: "Grid reacts to entities on it" },
-      { label: "Pixel Perfect", key: "pixelPerfect", type: "toggle", desc: "Crisp pixel rendering (no anti-alias)" },
-      { label: "Neon Afterimage", key: "neonAfterimage", type: "toggle", desc: "Glow trails behind moving entities" },
-      { label: "Weapon Trails", key: "weaponTrails", type: "toggle", desc: "Trails behind weapon swings" },
-      { label: "Dynamic Arena", key: "dynamicArena", type: "toggle", desc: "Arena background animates" },
-      { label: "Soul Echoes", key: "soulEchoes", type: "toggle", desc: "Ghosts leave echo trails" },
-      { label: "Critical Flash", key: "criticalFlash", type: "toggle", desc: "Screen flashes on critical hits" },
-      { label: "Audio Visualizer", key: "audioVisualizer", type: "toggle", desc: "Show audio waveform in background" },
       { label: "Bestiary Sprites", key: "bestiarySprites", type: "toggle", desc: "Show unit sprites in bestiary" },
       { label: "Bestiary Boss FX", key: "bestiaryBossFx", type: "toggle", desc: "Boss effects in bestiary" },
-      { label: "Arena Title", key: "arenaTitle", type: "toggle", desc: "Show title overlay in arena" },
       { label: "Minimap Logo", key: "minimapLogo", type: "toggle", desc: "Show logo on minimap" },
       { label: "Show Minimap", key: "showMinimap", type: "toggle", desc: "Toggles the display of the tactical radar map." },
       { label: "Minimap Position", key: "minimapPosition", type: "cycle", desc: "Change the on-screen location of the minimap." },
-      { label: "Passport Border", key: "passportBorder", type: "toggle", desc: "Fancy borders on unit cards" },
       { label: "Title Style", key: "titleStyle", type: "cycle", desc: "Change the KINETIC SOULS title appearance" },
     ]
   },
@@ -1371,7 +1362,6 @@ export const SETTINGS_DATA: {
     group: "GAMEPLAY MODIFIERS",
     items: [
       { label: "AI Magnetic", key: "aiMagnetic", type: "toggle", desc: "AI units are attracted to the player" },
-      { label: "AI Dash", key: "aiDash", type: "toggle", desc: "AI units dash to close distance" },
       { label: "Hand of God", key: "handOfGod", type: "toggle", desc: "Divine intervention in combat" },
       { label: "Moon Gravity", key: "moonGravity", type: "toggle", desc: "Low gravity physics environment" },
       { label: "Anti Gravity", key: "antiGravity", type: "toggle", desc: "Entities float upward" },
@@ -1381,10 +1371,6 @@ export const SETTINGS_DATA: {
       { label: "Physics", key: "physicsMode", type: "cycle", desc: "Choose global physics simulation behavior" },
       { label: "Trick Shots", key: "trickShots", type: "toggle", desc: "Enable curved momentum and major contact bonuses" },
       { label: "Fruit Ninja FX", key: "fruitNinjaFx", type: "toggle", desc: "Slice effects on hit" },
-      { label: "Time Dilation", key: "timeDilation", type: "toggle", desc: "Slow motion on special moves" },
-      { label: "Gravity Inversion", key: "gravityInversion", type: "toggle", desc: "Flip gravity periodically" },
-      { label: "Chaos Theory", key: "chaosTheory", type: "toggle", desc: "Random events during combat" },
-      { label: "Chaos Mode", key: "chaosMode", type: "toggle", desc: "Pure chaos - everything random" },
       { label: "AI Aggressive", key: "aiAggressive", type: "toggle", desc: "AI attacks more frequently" },
     ]
   },
@@ -1404,16 +1390,12 @@ export const SETTINGS_DATA: {
         { label: "Menu Grid", key: "menuGrid", type: "toggle", desc: "Enable grid overlay on menu screens" },
         { label: "Menu Particles", key: "menuParticles", type: "toggle", desc: "Enable background menu particles" },
         { label: "Menu Drift", key: "menuDrift", type: "toggle", desc: "Enable gentle background movement" },
-        { label: "Menu CRT", key: "menuCRT", type: "toggle", desc: "Apply CRT effect to menus" },
         { label: "Menu Pulse", key: "menuPulse", type: "toggle", desc: "Menus will pulse with the theme" },
         { label: "Title Circles", key: "menuTitleCircles", type: "toggle", desc: "Show fluctuating circles around title" },
         { label: "Menu Sim", key: "menuSimulator", type: "toggle", desc: "Run a simulation in the background" },
-        { label: "Classic Menu", key: "classicMenu", type: "toggle", desc: "Use the legacy retro menu style" },
+        { label: "Classic Edition", key: "classicMenu", type: "toggle", desc: "Original rules and menu" },
         { label: "Screensaver", key: "screensaverMode", type: "toggle", desc: "Enable idle screensaver mode" },
-        { label: "Debug Grid", key: "optGridDebug", type: "toggle", desc: "Visually render the spatial partitioning grid" },
-        { label: "Menu Advanced Title", key: "menuAdvancedTitle", type: "toggle", desc: "Fancy animated title on menus" },
         { label: "Minimap Text Pulse", key: "minimapTextPulse", type: "toggle", desc: "Minimap text pulses" },
-        { label: "Lok Background", key: "lokBackgroundEnabled", type: "toggle", desc: "Show background in Lok menu" },
         { label: "Bounty Ends Game", key: "bountyEndsGame", type: "toggle", desc: "Bounty mode ends game on capture" },
         { label: "Show Version", key: "showVersionText", type: "toggle", desc: "Show version number on screen" },
         { label: "Theme Notify", key: "themeNotifyEnabled", type: "toggle", desc: "Show theme name popup when cycling" },
@@ -1862,7 +1844,7 @@ export function drawBestiary(
       if (entry.boss) {
         ctx.fillStyle = "#ffd700";
         ctx.font = "bold 10px monospace";
-        ctx.fillText("👑 BOSS", cx + cardW - 90, cy + 18);
+        ctx.fillText("BOSS", cx + cardW - 90, cy + 18);
       }
 
       ctx.fillStyle = "rgba(255,255,255,0.5)";
@@ -1988,7 +1970,9 @@ export function drawBestiary(
   ctx.textAlign = "center";
   ctx.shadowBlur = 12;
   ctx.shadowColor = "#ffd700";
-  ctx.fillText("📖 BESTIARY — KINETIC SOULS", W / 2, 26);
+  ctx.textAlign = "left";
+  ctx.fillText("BESTIARY", 20, 26);
+  ctx.textAlign = "center";
   ctx.shadowBlur = 0;
   ctx.fillStyle = "rgba(255,255,255,0.3)";
   ctx.font = "10px monospace";
@@ -1997,11 +1981,11 @@ export function drawBestiary(
   const toggleW = 140, toggleH = 26;
   const toggleX = W - toggleW - 20, toggleY = 14;
   const toggleHover = mouse.x >= toggleX && mouse.x <= toggleX + toggleW && mouse.y >= toggleY && mouse.y <= toggleY + toggleH;
-  drawBtn(ctx, state.bestiarySprites ? "☑ SHOW SPRITES" : "☐ SHOW SPRITES", toggleX, toggleY, toggleW, toggleH, toggleHover, state.theme, state.bestiarySprites, state.classicMenu);
+  drawBtn(ctx, state.bestiarySprites ? "SHOW SPRITES" : "SHOW SPRITES", toggleX, toggleY, toggleW, toggleH, toggleHover, state.theme, state.bestiarySprites, state.classicMenu);
 
   const fxToggleX = toggleX - toggleW - 10;
   const fxToggleHover = mouse.x >= fxToggleX && mouse.x <= fxToggleX + toggleW && mouse.y >= toggleY && mouse.y <= toggleY + toggleH;
-  drawBtn(ctx, state.bestiaryBossFx ? "☑ BOSS FX" : "☐ BOSS FX", fxToggleX, toggleY, toggleW, toggleH, fxToggleHover, state.theme, state.bestiaryBossFx, state.classicMenu);
+  drawBtn(ctx, state.bestiaryBossFx ? "BOSS FX" : "BOSS FX", fxToggleX, toggleY, toggleW, toggleH, fxToggleHover, state.theme, state.bestiaryBossFx, state.classicMenu);
 
   ctx.fillStyle = "#08080f";
   ctx.fillRect(0, H - 60, W, 60);

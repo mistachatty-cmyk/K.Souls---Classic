@@ -240,8 +240,12 @@ export function spawnCharacter(
   }));
 
   if (usePool) {
-    const deadChar = existingChars.find((c) => c.dead);
-    if (deadChar) {
+    const deadIndex = existingChars.findIndex((c) => c.dead);
+    if (deadIndex >= 0) {
+      // Take it out of the list: every caller pushes the returned fighter back in.
+      const [deadChar] = existingChars.splice(deadIndex, 1);
+      deadChar.id = charIdCounter++; deadChar.tossedTimer = 0;
+      Object.assign(deadChar, { isLocked: false, lockTimer: 0 });
       deadChar.team = team; deadChar.x = x; deadChar.y = y; deadChar.vx = vx;
       deadChar.vy = vy; deadChar.angle = angle; deadChar.angularV = angularV;
       deadChar.hp = baseHp; deadChar.maxHp = baseHp; deadChar.flashFrames = 0;

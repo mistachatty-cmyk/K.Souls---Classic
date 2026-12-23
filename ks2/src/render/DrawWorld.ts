@@ -44,8 +44,8 @@ export function drawWorld(
 
   // 1. Ads
   if (state.ads) {
-    const adText1 = " 🍕 Party Bites 🍕 • 🎬 GSix Productions 🎬 • 💩 Big Dookie Time 💩 • 🏐 Haicuu Experience 🏐 • 🤝 WeChange 🤝 • 🔑 Lok 🔑 ";
-    const adText2 = " 🔑 Lok 🔑 • 🤝 WeChange 🤝 • 🏐 Haicuu Experience 🏐 • 💩 Big Dookie Time 💩 • 🎬 GSix Productions 🎬 • 🍕 Party Bites 🍕 ";
+    const adText1 = " Party Bites • GSix Productions • Big Dookie Time • Haicuu Experience • WeChange • Lok ";
+    const adText2 = " Lok • WeChange • Haicuu Experience • Big Dookie Time • GSix Productions • Party Bites ";
     ctx.fillStyle = "rgba(0,0,0,0.6)";
     ctx.fillRect(worldX, worldY, worldW, 24);
     ctx.fillRect(worldX, worldY + worldH - 24, worldW, 24);
