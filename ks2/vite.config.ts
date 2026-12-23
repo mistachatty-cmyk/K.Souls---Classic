@@ -20,4 +20,8 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   plugins: [react()],
   base: './',
+  build: {
+    // Modern is index.html. Classic is the frozen original build in ./original.
+    rollupOptions: { input: { main: 'index.html', classic: 'classic.html' } },
+  },
 });

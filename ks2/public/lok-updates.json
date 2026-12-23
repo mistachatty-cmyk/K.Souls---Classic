@@ -1,0 +1,92 @@
+{
+  "schema": "lok.public-updates",
+  "schemaVersion": 1,
+  "appKey": "kinetic-souls-2-alpha",
+  "label": "Kinetic Souls 2",
+  "studio": "GSIX",
+  "updates": [
+    {
+      "number": 6,
+      "version": "2.6.0",
+      "date": "2026-12-23",
+      "publishedAt": "2026-12-23T23:30:00Z",
+      "kind": "expansion",
+      "categoryLabel": "EXPANSION",
+      "categoryColor": "#a678ff",
+      "title": "The Modern edition",
+      "body": [
+        "Modern is now the default. Classic is kept exactly as it was, one button away.",
+        "Fights deal damage, pause works, taps register once on phones, and fighters no longer duplicate themselves.",
+        "Every switch in Settings does something, including sound, trails, arena events, chaos, gravity inversion and the knockout replay.",
+        "Horde, Infection and Boss Rush have real win and loss rules. Squad fights from 1v1 to 4v1 are on the menu.",
+        "Your coins, titles and settings are saved on this device."
+      ]
+    },
+    {
+      "number": 5,
+      "version": "2.5.1",
+      "date": "2026-10-27",
+      "publishedAt": "2026-10-27T12:23:56Z",
+      "kind": "update",
+      "categoryLabel": "UPDATE",
+      "categoryColor": "#38bdf8",
+      "title": "Live preview on the arcade",
+      "body": [
+        "The arcade card now shows the real engine running, with no sound."
+      ]
+    },
+    {
+      "number": 4,
+      "version": "2.5.0",
+      "date": "2026-10-19",
+      "publishedAt": "2026-10-19T20:09:53Z",
+      "kind": "update",
+      "categoryLabel": "UPDATE",
+      "categoryColor": "#38bdf8",
+      "title": "Fighter looks and a quick start",
+      "body": [
+        "Pick a fighter model in Settings, with Block as the default.",
+        "New players get a short How to Play card."
+      ]
+    },
+    {
+      "number": 3,
+      "version": "2.0.0",
+      "date": "2026-10-11",
+      "publishedAt": "2026-10-11T16:15:08Z",
+      "kind": "expansion",
+      "categoryLabel": "EXPANSION",
+      "categoryColor": "#a678ff",
+      "title": "Kinetic Souls 2",
+      "body": [
+        "The second game, rebuilt in modules from the local build, sits beside the Classic MVP."
+      ]
+    },
+    {
+      "number": 2,
+      "version": "1.1.0",
+      "date": "2026-08-09",
+      "publishedAt": "2026-08-09T08:12:51Z",
+      "kind": "update",
+      "categoryLabel": "UPDATE",
+      "categoryColor": "#38bdf8",
+      "title": "On the web and on phones",
+      "body": [
+        "First working web build, a responsive screen for phones and fixes for taps on the menus."
+      ]
+    },
+    {
+      "number": 1,
+      "version": "1.0.0",
+      "date": "2026-04-07",
+      "publishedAt": "2026-04-07T21:57:53Z",
+      "kind": "expansion",
+      "categoryLabel": "EXPANSION",
+      "categoryColor": "#a678ff",
+      "title": "Kinetic Souls begins",
+      "body": [
+        "First code of the arena auto-battler."
+      ]
+    }
+  ]
+}

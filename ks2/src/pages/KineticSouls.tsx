@@ -18,9 +18,16 @@ import {
 } from "../systems/Spawner";
 import { pushParticle, spawnExplosion } from "../systems/Particles";
 import { getTeamColor, renderChar, drawWeapon } from "../render/DrawEntities";
-import { drawThemeBackground, drawBtn, drawMainMenu, drawLokMenu, drawSettingsMenu, drawGameOver, drawBestiary, KINETIC_MODEL_OPTIONS } from "../render/DrawUI";
+import { drawThemeBackground, drawBtn, drawMainMenu, drawLokMenu, drawSettingsMenu, drawGameOver, drawBestiary, KINETIC_MODEL_OPTIONS, SETTINGS_DATA } from "../render/DrawUI";
 import { drawWorld } from "../render/DrawWorld";
-import { readClassicEdition, writeClassicEdition } from "../game/edition";
+import { openClassic } from "../game/edition";
+import { UpdateTree } from "../modern/UpdateTree";
+import { play, unlockAudio } from "../modern/audio";
+import { announce, drawOverWorld, drawScreen, drawUnder, gravitySign, onImpact, onKnockout, resetFx, stepFx } from "../modern/fx";
+import { alive, emptyTally, winnerText, BOSS_WAVES, INFECTION_SECONDS } from "../modern/modes";
+import { loadProfile, saveProfile, loadSettings, saveSettings } from "../modern/profile";
+import { drawMenuExtras } from "../modern/menuExtras";
+import { nextSquad } from "../modern/menuLayout";
 import { updateBehaviors } from "../systems/Behaviors";
 import { setupInputListeners } from "../systems/Input";
 import { getWeaponTip, ObjectPoolSystem } from "../game/utils";
@@ -94,6 +101,8 @@ function getGsixParentOrigin(): string | null {
 // ─── MAIN COMPONENT ──────────────────────────────────────────────────────────
 const CARD = new URLSearchParams(location.search).get("embed") === "card";
 const CARD_FPS = new URLSearchParams(location.search).get("quality") === "balanced" ? 30 : 60;
+
+const SETTING_KEYS: string[] = SETTINGS_DATA.flatMap((g) => g.items.map((i) => i.key as string));
 
 export default function KineticSouls() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -284,6 +293,7 @@ export default function KineticSouls() {
      handOfGod: false,
      trickShots: false,
      fruitNinjaFx: false,
+     sound: true,
      optCache: true,
      optDelta: true,
       optGravity: false, // DEFAULT: OFF - Kinetics bounce like DVD logo
@@ -296,8 +306,8 @@ export default function KineticSouls() {
      rainbowBlood: false,
      parallaxGrid: true,
      reactiveGrid: true,
-      classicMenu: readClassicEdition(),
-      lokBackgroundEnabled: true,
+      classicMenu: false,
+      lokBackgroundEnabled: false,
       stormAngle: 0,
        menuSimulator: true,
        menuSimMode: (() => {
@@ -337,7 +347,7 @@ export default function KineticSouls() {
       chaosMode: false,
       chaosTimer: 0,
       barriers: [],
-      aiAggressive: !readClassicEdition(), // Modern fights; Classic keeps bounce-only. FEATURE: Toggle for aggressive AI vs. physics bounce
+      aiAggressive: true, // FEATURE: Toggle for aggressive AI vs. physics bounce
       showVersionText: true, // FEATURE: Toggle for version text overlay
       // XXL MODE (Environment Scaling)
       xxlMode: false,
@@ -374,8 +384,6 @@ export default function KineticSouls() {
      bossKills: 0,
      riftPortalCooldown: 0,
    });
-
-  const appliedClassicRef = useRef(stateRef.current.classicMenu);
   const lastScreenRef = useRef<ScreenState>("menu");
   const xxlFromButtonRef = useRef(false);
 
@@ -462,6 +470,22 @@ export default function KineticSouls() {
   }
   const refParts = useRef<Particle[]>([]);
   const refGhosts = useRef<Ghost[]>([]);
+  const tallyRef = useRef(emptyTally());
+  const [showUpdates, setShowUpdates] = useState(false);
+  const framesRef = useRef<any[]>([]);
+  const settingsSnapRef = useRef("");
+
+  useEffect(() => {
+    loadSettings(stateRef.current, SETTING_KEYS);
+    const profile = loadProfile();
+    lokCoinsRef.current = profile.coins;
+    setPurchasedTitles(profile.titles);
+    setSelectedTitle(profile.title);
+    const unlock = () => unlockAudio();
+    window.addEventListener("pointerdown", unlock);
+    window.addEventListener("keydown", unlock);
+    return () => { window.removeEventListener("pointerdown", unlock); window.removeEventListener("keydown", unlock); };
+  }, []);
   const refTexts = useRef<FloatingText[]>([]);
   const refFeed = useRef<KillFeedMsg[]>([]);
    const refBombs = useRef<Drop[]>([]);
@@ -498,7 +522,7 @@ export default function KineticSouls() {
 
   const connectLokPassport = () => {
     const bgUrl = "https://www.transparenttextures.com/patterns/hexellence.png";
-    lokCoinsRef.current = 15420;
+    lokCoinsRef.current = loadProfile().coins;
     setPassport({
       connected: true,
       username: "Lok_GSix",
@@ -596,15 +620,17 @@ export default function KineticSouls() {
    */
   const endGame = useCallback(() => {
     const st = stateRef.current;
-    let winner = "";
-    if (st.mode === "horde" || st.mode === "infection")
-      winner = st.p1Score >= 50 ? "You Survived!" : "The Horde Consumed You";
-    else if (st.mode === "unlimited") winner = "Match Concluded";
-    else {
-      if (st.p1Score > st.p2Score) winner = "Player 1 Wins!";
-      else if (st.p2Score > st.p1Score) winner = "The Enemy Wins!";
-      else winner = "It's a Draw!";
-    }
+    if (st.over) return;
+    const winner = winnerText(st, tallyRef.current, dataRef.chars.current);
+    resetFx(st);
+    play("win", st.sound);
+    const profile = loadProfile();
+    const won = /Player 1|You Survived|Held Out|All Bosses/.test(winner);
+    if (won) lokCoinsRef.current += 25;
+    saveProfile({
+      coins: lokCoinsRef.current, matches: profile.matches + 1, wins: profile.wins + (won ? 1 : 0),
+      bestWave: Math.max(profile.bestWave, st.mode === "boss_rush" ? Math.min(st.bossWave, BOSS_WAVES) : 0),
+    });
     stateRef.current = {
       ...st, running: false, over: true, paused: false, winner, draggingId: null,
     };
@@ -686,6 +712,11 @@ export default function KineticSouls() {
       dataRef.essences.current.forEach((e) => (e.active = false));
       dataRef.sabres.current.forEach((s) => (s.active = false));
     }
+    resetFx(stateRef.current);
+    tallyRef.current = emptyTally();
+    framesRef.current = [];
+    refBestReplay.current = null;
+    dataRef.portals.current = [];
     timeRef.timerAcc.current = 0;
     timeRef.botTimer.current = 0;
     timeRef.p1Timer.current = 0;
@@ -696,6 +727,7 @@ export default function KineticSouls() {
       limit = 50;
       refs.opp.current = "bot";
     }
+    if (refs.mode.current === "boss_rush") refs.opp.current = "bot";
     timeRef.botNext.current =
       BOT_MIN_INTERVAL + Math.random() * (BOT_MAX_INTERVAL - BOT_MIN_INTERVAL);
 
@@ -727,55 +759,33 @@ export default function KineticSouls() {
        hitPause: 0, shakeFrames: 0, timeScale: 1,
        stats: { maxChars: 0, totalDmg: 0 },
        actionCamTeam: 1, actionCamIndex: 0, draggingId: null, shrinkingZone: 0,
+       bossWave: 0, bossKills: 0, takeoverTimer: 0, essenceSpawnTimer: 3000, riftPortalCooldown: 0,
      };
 
-    if (refs.mode.current === "infection") {
-      const { x: p1X, y: p1Y } = getDynamicSpawn(1, stateRef.current);
-      dataRef.chars.current.push(
-        spawnCharacter(1, refs.mod.current, dataRef.chars.current, true, stateRef.current.optPool, refs.wep.current, stateRef.current.fighterSpeed, p1X, p1Y, "standard", p1SkinRef.current),
-      );
-      const c1 = spawnCharacter(1, refs.mod.current, dataRef.chars.current, true, stateRef.current.optPool, refs.wep.current, stateRef.current.fighterSpeed, p1X, p1Y, "standard", p1SkinRef.current);
-      c1.vx = 8 + Math.random() * 4; c1.vy = (Math.random() - 0.5) * 4;
-      dataRef.chars.current.push(c1);
-      
-      for (let i = 0; i < 15; i++) {
-        const { x: p2X, y: p2Y } = getDynamicSpawn(2, stateRef.current);
-        dataRef.chars.current.push(
-          spawnCharacter(2, refs.mod.current, dataRef.chars.current, true, stateRef.current.optPool, refs.wep.current, stateRef.current.fighterSpeed, p2X, p2Y),
-        );
-        const c2 = spawnCharacter(2, refs.mod.current, dataRef.chars.current, true, stateRef.current.optPool, refs.wep.current, stateRef.current.fighterSpeed, p2X, p2Y);
-        c2.vx = -8 - Math.random() * 4; c2.vy = (Math.random() - 0.5) * 4;
-        dataRef.chars.current.push(c2);
-      }
+    const st = stateRef.current;
+    const add = (team: 1 | 2, type: KineticType, skin: SkinType, boss = false) => {
+      const { x, y } = getDynamicSpawn(team, st);
+      const c = spawnCharacter(team, st.modifier, dataRef.chars.current, true, st.optPool, st.weaponStyle, st.fighterSpeed, x, y, type, skin, boss);
+      c.vx = (team === 1 ? 1 : -1) * (6 + Math.random() * 5);
+      c.vy = (Math.random() - 0.5) * 4;
+      dataRef.chars.current.push(c);
+    };
+    const squad = ["standard", "tank", "assassin", "ninja"] as KineticType[];
+    if (st.mode === "infection") {
+      for (let i = 0; i < 14; i++) add(1, birthTypeRef.current, p1SkinRef.current);
+      for (let i = 0; i < 2; i++) add(2, "zombie", p2SkinRef.current);
+      st.timeLeft = INFECTION_SECONDS;
+      announce("SURVIVE THE OUTBREAK");
+    } else if (st.mode === "horde") {
+      for (let i = 0; i < 8; i++) add(1, squad[i % 4], p1SkinRef.current);
+      announce("HOLD THE LINE  -  A ADDS FIGHTERS");
+    } else if (st.mode === "boss_rush") {
+      for (let i = 0; i < 12; i++) add(1, squad[i % 4], p1SkinRef.current);
+    } else if (["1v1", "2v2", "3v1", "4v1"].includes(st.opponent)) {
+      add(1, birthTypeRef.current, p1SkinRef.current);
+      for (let i = 0; i < parseInt(st.opponent); i++) add(2, squad[i % 4], p2SkinRef.current);
     }
-    
-    // NPC MODES: 1v1, 2v2, 3v1, 4v1 with takeover timer
-    if (["1v1", "2v2", "3v1", "4v1"].includes(refs.opp.current)) {
-      // Spawn Player 1
-      const { x: p1X, y: p1Y } = getDynamicSpawn(1, stateRef.current);
-      dataRef.chars.current.push(
-        spawnCharacter(1, refs.mod.current, dataRef.chars.current, true, stateRef.current.optPool, refs.wep.current, stateRef.current.fighterSpeed, p1X, p1Y, birthTypeRef.current, p1SkinRef.current),
-      );
-      const c1 = spawnCharacter(1, refs.mod.current, dataRef.chars.current, true, stateRef.current.optPool, refs.wep.current, stateRef.current.fighterSpeed, p1X, p1Y, birthTypeRef.current, p1SkinRef.current);
-      c1.vx = 8 + Math.random() * 4; c1.vy = (Math.random() - 0.5) * 4;
-      dataRef.chars.current.push(c1);
-      
-      // Spawn NPCs based on mode
-      const npcCount = refs.opp.current === "1v1" ? 1 : refs.opp.current === "2v2" ? 2 : refs.opp.current === "3v1" ? 3 : 4;
-      for (let i = 0; i < npcCount; i++) {
-        const { x: npcX, y: npcY } = getDynamicSpawn(2, stateRef.current);
-        const npcType = ["standard", "tank", "assassin", "ninja"][i % 4] as KineticType;
-        dataRef.chars.current.push(
-          spawnCharacter(2, refs.mod.current, dataRef.chars.current, true, stateRef.current.optPool, refs.wep.current, stateRef.current.fighterSpeed, npcX, npcY, npcType, p2SkinRef.current, false),
-        );
-        const c2 = spawnCharacter(2, refs.mod.current, dataRef.chars.current, true, stateRef.current.optPool, refs.wep.current, stateRef.current.fighterSpeed, npcX, npcY, npcType, p2SkinRef.current, false);
-        c2.vx = -8 - Math.random() * 4; c2.vy = (Math.random() - 0.5) * 4;
-        dataRef.chars.current.push(c2);
-      }
-      
-      stateRef.current.takeoverTimer = 0;
-    }
-    
+
     screenRef.current = "game";
   }, [refs, dataRef, timeRef, getDynamicSpawn]);
 
@@ -845,13 +855,13 @@ export default function KineticSouls() {
       const screen = screenRef.current;
       const state = stateRef.current;
 
-      // Edition can be flipped from the menu button or from Settings.
-      if (state.classicMenu !== appliedClassicRef.current) {
-        appliedClassicRef.current = state.classicMenu;
-        state.aiAggressive = !state.classicMenu;
-        writeClassicEdition(state.classicMenu);
-        setTick((t) => t + 1);
+      if (screen === "settings_menu" || screen === "lok_menu" || (screen === "game" && state.paused)) {
+        const snap = JSON.stringify(SETTING_KEYS.map((k) => (state as any)[k]));
+        if (snap !== settingsSnapRef.current) { settingsSnapRef.current = snap; saveSettings(state, SETTING_KEYS); }
       }
+      canvas.style.imageRendering = state.pixelPerfect ? "pixelated" : "auto";
+      ctx.imageSmoothingEnabled = !state.pixelPerfect;
+
       // The HTML overlays depend on the screen, so re-render when it changes.
       if (screen !== lastScreenRef.current) {
         lastScreenRef.current = screen;
@@ -859,7 +869,7 @@ export default function KineticSouls() {
       }
 
       const fpsMulti = (state.fpsTarget || 60) / 60;
-      const subDtRaw = dtRaw / fpsMulti;
+      const subDtRaw = stateRef.current.optDelta ? dtRaw / fpsMulti : 16.666 / fpsMulti;
 
       ctx.shadowBlur = 0;
       ctx.shadowColor = "transparent";
@@ -1062,7 +1072,9 @@ export default function KineticSouls() {
                      c.vx *= 1.5;
                      c.vy *= 1.5;
                      break;
-                   case 1: // Damage amp (visual only for now)
+                   case 1: // Damage amp
+                     (c as any).ampTimer = 6000;
+                     spawnText(c.x, c.y - 30, "POWER UP", "#ff8800");
                      break;
                    case 2: // Shield
                      c.shieldHp = Math.min(c.maxHp, c.shieldHp + 10);
@@ -1085,55 +1097,28 @@ export default function KineticSouls() {
              }
            }
            
-           // Boss Rush Mode
-           if (state.mode === "boss_rush") {
-             if (state.running && !state.paused) {
-               // Spawn bosses based on wave
-               if (dataRef.chars.current.filter(c => !c.dead && c.isBoss).length < state.bossWave + 1) {
-                 // Spawn a boss
-                 const boss = spawnCharacter(
-                   2, // Boss team
-                   state.modifier,
-                   dataRef.chars.current,
-                   true, // smart spawn
-                   state.optPool,
-                   state.weaponStyle,
-                   state.fighterSpeed * 0.8, // Slower but tougher
-                   undefined,
-                   undefined,
-                   "juggernaut", // Boss type
-                   p2SkinRef.current,
-                   true // isBoss
-                 );
-                 // Boost boss stats
-                 boss.maxHp *= (1 + state.bossWave * 0.5); // 50% more HP per wave
-                 boss.hp = boss.maxHp;
-                 boss.scale *= (1 + state.bossWave * 0.2); // 20% larger per wave
-                 
-                 {
+           // Boss Rush: clear a wave, the next one arrives.
+           if (state.mode === "boss_rush" && screen === "game" && state.running) {
+             if (!dataRef.chars.current.some((c) => !c.dead && c.isBoss)) {
+               state.bossWave++;
+               if (state.bossWave > 1) state.bossKills++;
+               if (state.bossWave > BOSS_WAVES) endGame();
+               else {
+                 announce(`WAVE ${state.bossWave} OF ${BOSS_WAVES}`);
+                 play("event", state.sound);
+                 for (let i = 0; i < Math.ceil(state.bossWave / 2); i++) {
+                   const { x, y } = getDynamicSpawn(2, state);
+                   const boss = spawnCharacter(2, state.modifier, dataRef.chars.current, true, state.optPool, state.weaponStyle, state.fighterSpeed * 0.8, x, y, "juggernaut", p2SkinRef.current, true);
+                   boss.maxHp *= 4 * (1 + (state.bossWave - 1) * 0.5);
+                   boss.hp = boss.maxHp;
+                   boss.scale *= 1 + (state.bossWave - 1) * 0.1;
                    dataRef.chars.current.push(boss);
-                 }
-               }
-               
-               // Check if wave is complete (no bosses alive)
-               const bossesAlive = dataRef.chars.current.filter(c => !c.dead && c.isBoss).length;
-               if (bossesAlive === 0 && dataRef.chars.current.length > 2) { // Ensure we had bosses
-                 state.bossWave++;
-                 state.bossKills++;
-                 // Visual feedback for wave completion
-                 for (let i = 0; i < 10; i++) {
-                   pushParticle(
-                     ARENA_W / 2, SCOREBOARD_H + ARENA_H / 2,
-                     (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5,
-                     30, "#ffd700", 3,
-                     dataRef.parts.current, state.optPool
-                   );
                  }
                }
              }
            }
            
-           if (state.mode === "timer" && state.timeLeft !== Infinity && screen === "game") {
+           if ((state.mode === "timer" || state.mode === "infection") && state.timeLeft !== Infinity && screen === "game") {
              timeRef.timerAcc.current += dtRaw;
              if (timeRef.timerAcc.current >= 1000) {
                timeRef.timerAcc.current -= 1000;
@@ -1174,7 +1159,7 @@ export default function KineticSouls() {
           }
 
           if (screen === "game") {
-            if (state.opponent === "bot" && state.mode !== "infection") {
+            if (state.opponent === "bot" && state.mode !== "infection" && state.mode !== "boss_rush") {
               timeRef.botTimer.current += dtRaw * state.timeScale;
               let minSpawn = state.mode === "horde" ? 300 : BOT_MIN_INTERVAL;
               let maxSpawn = state.mode === "horde" ? 800 : BOT_MAX_INTERVAL;
@@ -1250,6 +1235,10 @@ export default function KineticSouls() {
             else if ((state as any).optStandardGravity) GRAVITY = 0.2;
             else GRAVITY = 0.2; // Default gravity when optGravity is on
           }
+
+          if (state.gravityInversion && GRAVITY === 0) GRAVITY = 0.15;
+          GRAVITY *= gravitySign(state);
+          if (state.devMode && typeof (state as any).devGravity === "number") GRAVITY = (state as any).devGravity;
 
           const activeChars = dataRef.chars.current.filter((c) => !c.dead);
           state.stats.maxChars = Math.max(state.stats.maxChars, activeChars.length);
@@ -1455,6 +1444,7 @@ export default function KineticSouls() {
 
             if (c.flashFrames > 0) c.flashFrames--;
             if (c.cooldown > 0) c.cooldown -= dtRaw;
+            if ((c as any).ampTimer > 0) (c as any).ampTimer -= dtRaw;
 
             if (c.sabreTimer > 0) {
               c.sabreTimer -= dtRaw;
@@ -1567,7 +1557,7 @@ export default function KineticSouls() {
                     if (state.juice !== "off") { state.hitPause = Math.max(state.hitPause, state.juice === "super" ? 10 : 5); state.shakeFrames = Math.min(state.shakeFrames + 2, 10); }
                     if (dmgToB > 0) { if (b.shieldHp > 0) b.shieldHp -= dmgToB; else b.hp -= dmgToB; b.flashFrames = 3; }
                     if (dmgToA > 0) { if (a.shieldHp > 0) a.shieldHp -= dmgToA; else a.hp -= dmgToA; a.flashFrames = 3; }
-                    if (screen === "game") state.stats.totalDmg += dmgToA + dmgToB;
+                    if (screen === "game") { state.stats.totalDmg += dmgToA + dmgToB; onImpact(state, (a.x + b.x) / 2, (a.y + b.y) / 2, Math.abs(velAlongNormal)); }
                     for (let p = 0; p < 4; p++) pushParticle((a.x + b.x)/2, (a.y + b.y)/2, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, 15, state.rainbowBlood ? `hsl(${Math.random() * 360}, 100%, 50%)` : "#ffaa00", 2, dataRef.parts.current, state.optPool);
                   }
                 }
@@ -1660,8 +1650,8 @@ export default function KineticSouls() {
                   const aDmg = aPart ? getPartDamage(aPart.type) * dmgMult : 1;
                   const bDmg = bPart ? getPartDamage(bPart.type) * dmgMult : 1;
 
-                  let realADmg = Math.max(0.5, aDmg);
-                  let realBDmg = Math.max(0.5, bDmg);
+                  let realADmg = Math.max(0.5, aDmg) * ((a as any).ampTimer > 0 ? 1.6 : 1);
+                  let realBDmg = Math.max(0.5, bDmg) * ((b as any).ampTimer > 0 ? 1.6 : 1);
 
                   if (a.weapon === "none" && a.originalWeapon && a.originalWeapon !== "none") realADmg = 0;
                   if (b.weapon === "none" && b.originalWeapon && b.originalWeapon !== "none") realBDmg = 0;
@@ -1711,7 +1701,10 @@ export default function KineticSouls() {
 
                   a.flashFrames = 3;
                   b.flashFrames = 3;
-                if (screen === "game") state.stats.totalDmg += realADmg + realBDmg;
+                if (screen === "game") {
+                  state.stats.totalDmg += realADmg + realBDmg;
+                  onImpact(state, (a.x + b.x) / 2, (a.y + b.y) / 2, Math.abs(velAlongNormal));
+                }
 
                 if (screen === "game" && state.modifier === "vampire_kiss") {
                     const vampTeam = a.team;
@@ -2019,7 +2012,23 @@ export default function KineticSouls() {
                   triggerExplosion(c.x, c.y, 80, state, false);
                 }
 
-                  const killer = dataRef.chars.current.find((other) => !other.dead && other.team !== c.team);
+                  onKnockout(state, c);
+                  let killer: Character | undefined;
+                  let nearest = Infinity;
+                  for (const other of dataRef.chars.current) {
+                    if (other.dead || other.team === c.team) continue;
+                    const d = Math.hypot(other.x - c.x, other.y - c.y);
+                    if (d < nearest) { nearest = d; killer = other; }
+                  }
+                  if (killer && killer.team < tallyRef.current.teams.length) tallyRef.current.teams[killer.team]++;
+                  const impact = Math.hypot(c.vx, c.vy);
+                  if (impact > (refBestReplay.current?.maxV ?? 0) && framesRef.current.length > 10) {
+                    refBestReplay.current = { frames: framesRef.current.slice(), victimId: c.id, maxV: impact };
+                  }
+                  if (state.mode === "infection" && c.team === 1) {
+                    const turned = spawnCharacter(2, state.modifier, dataRef.chars.current, false, state.optPool, "none", state.fighterSpeed, c.x, c.y, "zombie");
+                    dataRef.chars.current.push(turned);
+                  }
                   if (killer) {
                     if (killer.team === 1) {
                       if (state.stats.highestV < Math.hypot(c.vx, c.vy)) state.stats.highestV = Math.hypot(c.vx, c.vy);
@@ -2060,20 +2069,22 @@ export default function KineticSouls() {
                       endGame();
                     }
                   }
-                  if (state.mode === "horde" || state.mode === "infection") {
-                    if (state.p1Score >= 50) endGame();
-                  }
+                  if (state.mode === "horde" && (state.p1Score >= 50 || state.p2Score >= 15)) endGame();
                 }
               }
             }
 
-            if (screen === "game" && state.mode === "infection") {
-              let infected = 0, survivors = 0;
-              for (let i = 0; i < dataRef.chars.current.length; i++) {
-                const c = dataRef.chars.current[i];
-                if (!c.dead) { if (c.team === 1) survivors++; else if (c.team === 2) infected++; }
-              }
-              if (survivors === 0 && infected > 0) endGame();
+            if (screen === "game" && state.running) {
+              const fighters = dataRef.chars.current;
+              if (state.mode === "infection" && (alive(fighters, 1) === 0 || alive(fighters, 2) === 0 || state.timeLeft <= 0)) endGame();
+              if (state.mode === "boss_rush" && alive(fighters, 1) === 0) endGame();
+              stepFx(state, fighters, dtRaw);
+              framesRef.current.push({
+                chars: fighters.filter((f) => !f.dead).map((f) => ({ ...f })),
+                parts: dataRef.parts.current.filter((q) => q.active !== false).slice(-80).map((q) => ({ ...q })),
+                texts: [], sabres: [],
+              });
+              if (framesRef.current.length > 60) framesRef.current.shift();
             }
           }
         }
@@ -2226,6 +2237,7 @@ export default function KineticSouls() {
         camRef.current.y += (targetY - camRef.current.y) * camSpeed;
         camRef.current.zoom += (targetZoom - camRef.current.zoom) * (camSpeed * 0.75); // Slightly slower zoom vs pan
 
+          if (screen === "game") drawUnder(ctx, state, dataRef.chars.current, dataRef.ghosts.current, timestamp);
           if (screen === "game" || (screen === "menu" && state.menuSimulator)) drawWorld(ctx, state, {
             chars: dataRef.chars.current,
             parts: dataRef.parts.current,
@@ -2237,6 +2249,7 @@ export default function KineticSouls() {
             sabres: dataRef.sabres.current,
             portals: dataRef.portals.current
           }, timestamp, mouseRef.current, godActionRef.current, camRef.current);
+          if (screen === "game") drawOverWorld(ctx);
 
          // ─── GOD ACTION PREVIEW SYSTEM ─────────────────────────────────────
          // Renders real-time visual feedback while dragging God Action tools:
@@ -2271,6 +2284,8 @@ export default function KineticSouls() {
            }
            ctx.restore();
          }
+
+         if (screen === "game") drawScreen(ctx, state, timestamp);
 
          if (state.hud && screen === "game") {
           if (state.classicMenu) {
@@ -2345,15 +2360,29 @@ export default function KineticSouls() {
             ctx.fillText(`P2: ${state.p2Score}`, ARENA_W - 16, 22);
             ctx.textAlign = "center";
 
+            const clock = `${Math.max(0, Math.ceil(state.timeLeft))}s`;
+            ctx.fillStyle = hudText;
+            ctx.font = "bold 18px monospace";
             if (state.mode === "timer" && state.timeLeft !== Infinity) {
-              const timeColor = state.timeLeft <= 10 ? "#ff2200" : state.timeLeft <= 30 ? "#ffaa00" : hudText;
-              ctx.fillStyle = timeColor;
-              ctx.font = "bold 22px monospace";
-              ctx.fillText(`${Math.ceil(state.timeLeft)}s`, ARENA_W / 2, 24);
+              ctx.fillStyle = state.timeLeft <= 10 ? "#ff2200" : state.timeLeft <= 30 ? "#ffaa00" : hudText;
+              ctx.fillText(clock, ARENA_W / 2, 24);
             } else if (state.mode === "score") {
-              ctx.fillStyle = hudText;
-              ctx.font = "14px monospace";
-              ctx.fillText(`Score limit: ${state.scoreLimit}`, ARENA_W / 2, 24);
+              ctx.fillText(`FIRST TO ${state.scoreLimit}`, ARENA_W / 2, 24);
+            } else if (state.mode === "horde") {
+              ctx.fillText(`KILLS ${state.p1Score}/50   LOSSES ${state.p2Score}/15`, ARENA_W / 2, 24);
+            } else if (state.mode === "infection") {
+              ctx.fillText(`SURVIVORS ${alive(dataRef.chars.current, 1)}   INFECTED ${alive(dataRef.chars.current, 2)}   ${clock}`, ARENA_W / 2, 24);
+            } else if (state.mode === "boss_rush") {
+              ctx.fillText(`BOSS RUSH  WAVE ${state.bossWave}/${BOSS_WAVES}   SQUAD ${alive(dataRef.chars.current, 1)}`, ARENA_W / 2, 24);
+            } else {
+              ctx.fillText("UNLIMITED", ARENA_W / 2, 24);
+            }
+            if (state.opponent === "ffa") {
+              ctx.font = "bold 11px monospace";
+              [1, 2, 3, 4].forEach((team, i) => {
+                ctx.fillStyle = getTeamColor(team, theme);
+                ctx.fillText(`T${team}: ${tallyRef.current.teams[team]}`, ARENA_W / 2 - 180 + i * 60, 58);
+              });
             }
 
             ctx.fillStyle = "rgba(255,200,0,0.7)";
@@ -2509,13 +2538,9 @@ export default function KineticSouls() {
           ctx.globalAlpha = 1;
           } else if (screen === ("replay" as any)) {
           const replay = refBestReplay.current!;
-          const frame = replay.frames[Math.floor(refReplayPlaybackIdx.current)];
+          // Hold the last frame while the playback tail runs; returning here would stop the loop.
+          const frame = replay.frames[Math.min(replay.frames.length - 1, Math.floor(refReplayPlaybackIdx.current))];
           
-          if (!frame) {
-            screenRef.current = "over";
-            return;
-          }
-
           drawThemeBackground(ctx, state.theme, ts, ARENA_W, ARENA_H, SCOREBOARD_H);
 
           // Interpolate camera beautifully toward the victim
@@ -2570,11 +2595,13 @@ export default function KineticSouls() {
           ctx.fillStyle = "#ff00ff"; ctx.font = "bold 24px monospace"; ctx.textAlign = "center";
           ctx.fillText("VELOCITY CAM: HIGHEST IMPACT KILL", ARENA_W / 2, SCOREBOARD_H + 25);
           ctx.fillStyle = "#fff"; ctx.font = "14px monospace";
-          ctx.fillText(`Impact Force: ${Math.floor(replay.maxV)}  |  Playback: ${Math.floor((refReplayPlaybackIdx.current / replay.frames.length) * 100)}%`, ARENA_W / 2, SCOREBOARD_H + 45);
+          ctx.fillText(`Impact Force: ${Math.floor(replay.maxV)}  |  Playback: ${Math.min(100, Math.floor((refReplayPlaybackIdx.current / replay.frames.length) * 100))}%`, ARENA_W / 2, SCOREBOARD_H + 45);
 
           refReplayPlaybackIdx.current += 0.5; // Half-speed slow-mo playback
           if (refReplayPlaybackIdx.current >= replay.frames.length + 40) { screenRef.current = "over"; setTick(t => t + 1); }
         }
+
+        if (screen !== "game" && screen !== ("replay" as any)) drawMenuExtras(ctx, state, screen, timestamp);
 
         if (state.crtFilter && screen === "game") {
           for (let row = 0; row < ARENA_H; row += 3) {
@@ -2651,6 +2678,10 @@ export default function KineticSouls() {
             selectKineticModelStyle(value);
             return;
           }
+          if (key === "opp" && value === "squad") {
+            const current = stateRef.current.opponent;
+            value = (["1v1", "2v2", "3v1", "4v1"].includes(current) ? nextSquad(current) : "1v1");
+          }
           if (key === 'mode') { refs.mode.current = value; stateRef.current.mode = value; }
           else if (key === 'theme') { refs.theme.current = value; stateRef.current.theme = value; spriteCacheRef.current.clear(); }
           else if (key === 'mod') { refs.mod.current = value; stateRef.current.modifier = value; }
@@ -2668,12 +2699,12 @@ export default function KineticSouls() {
 
   const allSkins: SkinType[] = ["default", "ballman", "fallguys", "voxel", "mecha", "diamond", "skull", "robot", "pacman", "tea", "food", "ghost"];
 
-  const modeMap: Record<string, string> = { timer: "Timer", score: "Score", horde: "Horde", infection: "Infection", unlimited: "Unlimited" };
-  const oppMap: Record<string, string> = { pvp: "PvP", bot: "Bot", ffa: "4-Way FFA" };
+  const modeMap: Record<string, string> = { timer: "Timer", score: "Score", horde: "Horde", infection: "Infection", unlimited: "Unlimited", boss_rush: "Boss Rush" };
+  const oppMap: Record<string, string> = { pvp: "PvP", bot: "Bot", ffa: "4-Way FFA", "1v1": "1v1", "2v2": "2v2", "3v1": "3v1", "4v1": "4v1" };
   const themeMap: Record<string, string> = { classic: "Classic", runesite: "Runesite", gsix: "GSix", neon: "Neon", gameboy: "GameBoy", runesite_ultimate: "Runesite (Ult)", gilded: "Gilded", lokmod: "LokMod", glitch: "Glitch", rgb_cycle: "RGB Chroma", comic: "Comic Book", neon_abyss: "Neon Abyss", cyberpunk: "Cyberpunk", ethereal: "Ethereal", wasteland: "Wasteland", monochrome: "Monochrome", void: "The Void", celestial: "Celestial", overdrive: "Overdrive", abyss: "Abyss", hacker: "Hacker", synthwave: "Synthwave", vampire: "Vampire", oceanic: "Oceanic", infernal: "Infernal", glassmorphism: "Glass", wireframe_matrix: "Matrix", celestial_forge: "Cel. Forge", blood_moon: "Blood Moon", neon_overdrive: "Neon OD", paper_sketch: "Paper", outrun: "Outrun", frostbite: "Frostbite", solaris: "Solaris", deepsea: "Deepsea", liminal: "Liminal", nebula: "Nebula" };
-  const modMap: Record<string, string> = { none: "None", sudden_death: "Sudden Death", shrinking_arena: "Shrinking Arena", titans: "Titans", vampire_kiss: "Vampire's Kiss", necromancy: "Necromancy", magnet: "Magnets", repel: "Repel", lok_bounty: "LoK Bounty" };
-  const wepMap: Record<string, string> = { standard: "Standard", roulette: "Roulette", melee_mash: "Melee Mash", ranged_test: "Ranged" };
-  const envMap: Record<string, string> = { none: "None", ice: "Ice Rink", blackhole: "Black Hole", lava: "Lava Floor", storm: "Storm", bouncy: "Bouncy Walls", wrap: "Wraparound", blackout: "Blackout" };
+  const modMap: Record<string, string> = { none: "None", sudden_death: "Sudden Death", shrinking_arena: "Shrinking Arena", titans: "Titans", vampire_kiss: "Vampire's Kiss", necromancy: "Necromancy", magnet: "Magnets", repel: "Repel", lok_bounty: "LoK Bounty", gravity_well: "Gravity Well", time_distortion: "Time Distortion", chaos_vortex: "Chaos Vortex" };
+  const wepMap: Record<string, string> = { standard: "Standard", roulette: "Roulette", melee_mash: "Melee Mash", ranged_test: "Ranged", none: "None" };
+  const envMap: Record<string, string> = { none: "None", ice: "Ice Rink", blackhole: "Black Hole", lava: "Lava Floor", storm: "Storm", bouncy: "Bouncy Walls", wrap: "Wraparound", blackout: "Blackout", slipstream: "Slipstream", mobius_rifts: "Mobius Rifts", amplitude_floor: "Amplitude Floor", solar_flares: "Solar Flares", magnetic_fields: "Magnetic Fields", void_storm: "Void Storm", rift_portals: "Rift Portals", acid_rain: "Acid Rain", sandstorm: "Sandstorm", dense_fog: "Dense Fog" };
   const viewMap: Record<string, string> = { standard: "Standard", theater: "Theater", cinematic: "Cinematic" };
   const camMap: Record<string, string> = { static: "Static", dynamic: "Dynamic", action: "Action", enhanced: "Enhanced", focus: "Focus Cam" };
   const juiceMap: Record<string, string> = { off: "Juice: OFF", normal: "Juice: NORM", super: "Juice: SUPR" };
@@ -2788,11 +2819,10 @@ export default function KineticSouls() {
       {screenRef.current === "menu" && (
         <button
           type="button"
-          aria-pressed={stateRef.current.classicMenu}
-          onClick={() => { stateRef.current.classicMenu = !stateRef.current.classicMenu; setTick((t) => t + 1); }}
+                    onClick={openClassic}
           style={{ position: "absolute", top: 56, left: 12, zIndex: 110, padding: "8px 14px", background: "#5947a4", color: "#fff", border: "1px solid #9a86f0", borderRadius: 4, fontFamily: "monospace", fontWeight: "bold", fontSize: 11, cursor: "pointer" }}
         >
-          {stateRef.current.classicMenu ? "SWITCH TO MODERN" : "SWITCH TO CLASSIC"}
+          SWITCH TO CLASSIC
         </button>
       )}
 
@@ -2824,6 +2854,26 @@ export default function KineticSouls() {
           </section>
         </div>
       )}
+
+      {screenRef.current === "over" && refBestReplay.current && (
+        <button type="button" onClick={() => { refReplayPlaybackIdx.current = 0; screenRef.current = "replay" as ScreenState; setTick((t) => t + 1); }} style={{ position: "absolute", top: 12, right: 12, zIndex: 100, padding: "9px 14px", background: "#3a1452", color: "#ff9bff", border: "1px solid #d65bff", borderRadius: 4, font: "bold 12px monospace", cursor: "pointer" }}>
+          WATCH BEST HIT
+        </button>
+      )}
+
+      {screenRef.current === "menu" && (
+        <nav aria-label="Credits" style={{ position: "fixed", bottom: 2, left: 0, right: 0, zIndex: 90, display: "flex", justifyContent: "center", gap: 14, font: "10px monospace", pointerEvents: "none" }}>
+          <a href="https://lokservices.gsix.online/" target="_blank" rel="noreferrer" style={{ color: "#b6a1ff", pointerEvents: "auto" }}>Powered by Lok Services</a>
+          <a href="https://keepsakes.gsix.online/" target="_blank" rel="noreferrer" style={{ color: "#b6a1ff", pointerEvents: "auto" }}>Designed by G6 Designs</a>
+        </nav>
+      )}
+
+      {screenRef.current === "menu" && (
+        <button type="button" onClick={() => setShowUpdates(true)} style={{ position: "fixed", bottom: 40, left: 12, zIndex: 100, padding: "8px 14px", background: "#14142a", color: "#c9bcff", border: "1px solid #6f5fc4", borderRadius: 4, font: "bold 11px monospace", cursor: "pointer" }}>
+          UPDATES
+        </button>
+      )}
+      {showUpdates && <UpdateTree onClose={() => setShowUpdates(false)} />}
 
       {/* Main Menu Passport Overlay */}
       {screenRef.current === "menu" && (
@@ -2865,10 +2915,12 @@ export default function KineticSouls() {
              }} onClick={() => {
                if (purchasedTitles.includes(pack.id)) {
                  setSelectedTitle(pack.id);
+                 saveProfile({ title: pack.id });
                } else if (lokCoinsRef.current >= pack.coins) {
                  lokCoinsRef.current -= pack.coins;
                  setPurchasedTitles([...purchasedTitles, pack.id]);
                  setSelectedTitle(pack.id);
+                 saveProfile({ coins: lokCoinsRef.current, titles: [...purchasedTitles, pack.id], title: pack.id });
                }
              }}>
                <div style={{ color: "#ffd700", fontFamily: "monospace", fontWeight: "bold" }}>{pack.name}</div>
@@ -3570,7 +3622,7 @@ export default function KineticSouls() {
           fontFamily: "monospace",
           fontSize: "10px",
           pointerEvents: "none"
-        }}>Alpha Test Build v2.5 - Sandbox</div>
+        }}>Alpha Test Build v2.6 - Sandbox</div>
       )}
 
       {/* Dev Mode Unlock Input */}

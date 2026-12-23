@@ -208,6 +208,7 @@ export interface GameState {
    handOfGod: boolean;
    trickShots: boolean;
    fruitNinjaFx: boolean;
+   sound: boolean;
    optCache: boolean;
    optDelta: boolean;
    optGravity: boolean;

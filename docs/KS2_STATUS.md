@@ -1,3 +1,5 @@
+> Updated 2026-12-23: the current fixed, open and next lists are in `KS2_OVERVIEW.md`. Classic is now a frozen copy in `ks2/original/`; the notes below describe the first pass.
+
 # Kinetic Souls 2: status (2026-12-23)
 
 Two editions, switched from the main menu (top left) or Settings. Modern is the default.

@@ -1,3 +1,4 @@
+import { MENU, bigTop } from "../modern/menuLayout";
 import { MutableRefObject } from "react";
 import { GameState, ThemeMode, LokModifier, CameraMode, WeaponStyle, Environment, ViewMode, Character, Particle, Projectile, Sabre } from "../game/types";
 import { SETTINGS_DATA, LOK_MENU_DATA, KINETIC_MODEL_OPTIONS, KINETIC_MODEL_PICKER_HEIGHT } from "../render/DrawUI";
@@ -315,10 +316,11 @@ export function setupInputListeners(
         if (mx >= mxMap && mx <= mxMap + mw && my >= myMap && my <= myMap + mh) {
             callbacks.updateConfig("cam", "static");
             if (camRef.current) {
-                const mapW = (state as any).xxlMode ? W * 3 : W;
-                const mapH = (state as any).xxlMode ? ARENA_H * 3 : ARENA_H;
-                const mapOffX = (state as any).xxlMode ? -W : 0;
-                const mapOffY = (state as any).xxlMode ? SCOREBOARD_H - ARENA_H : SCOREBOARD_H;
+                const xm = parseInt((state as any).xxlScale) || 3;
+                const mapW = (state as any).xxlMode ? W * xm : W;
+                const mapH = (state as any).xxlMode ? ARENA_H * xm : ARENA_H;
+                const mapOffX = (state as any).xxlMode ? -W * ((xm - 1) / 2) : 0;
+                const mapOffY = (state as any).xxlMode ? SCOREBOARD_H - ARENA_H * ((xm - 1) / 2) : SCOREBOARD_H;
 
                 camRef.current.x = mapOffX + ((mx - mxMap) / mw) * mapW;
                 camRef.current.y = mapOffY + ((my - myMap) / mh) * mapH;
@@ -344,29 +346,24 @@ export function setupInputListeners(
         if (mx >= W - 160 && mx <= W - 10 && my >= H - 40 && my <= H - 10) screenRef.current = "lok_menu";
         callbacks.setTick(t => t + 1);
       } else {
-        const bw = 160, bh = 34, gapY = 10;
+        const { bw, bh, gap: gapY, bbW, bbH } = MENU;
         const col1X = cx - bw - 10, col2X = cx + 10;
-        let sY = 144;
-        const modeVals = ["timer", "score", "unlimited", "horde", "infection"];
-        const oppVals = ["pvp", "bot", "ffa", "host", "join"];
-        
-        for (let i = 0; i < 5; i++) {
-          const by = sY + i * (bh + gapY);
-          if (mx >= col1X && mx <= col1X + bw && my >= by && my <= by + bh) callbacks.updateConfig("mode", modeVals[i]);
+        const modeVals = ["timer", "score", "unlimited", "horde", "infection", "boss_rush"];
+        const oppVals = ["pvp", "bot", "ffa", "host", "join", "squad"];
+        for (let i = 0; i < MENU.rows; i++) {
+          const by = MENU.top + i * (bh + gapY);
+          if (my < by || my > by + bh) continue;
+          if (mx >= col1X && mx <= col1X + bw) callbacks.updateConfig("mode", modeVals[i]);
+          if (mx >= col2X && mx <= col2X + bw) callbacks.updateConfig("opp", oppVals[i]);
         }
-        for (let i = 0; i < 5; i++) {
-          const by = sY + i * (bh + gapY);
-          if (mx >= col2X && mx <= col2X + bw && my >= by && my <= by + bh) callbacks.updateConfig("opp", oppVals[i]);
-        }
-        
-        sY += 5 * (bh + gapY) + 16;
-        const bbW = 340, bbH = 36, bbX = cx - bbW / 2;
-        
+        const sY = bigTop();
+        const bbX = cx - bbW / 2;
+
         if (mx >= bbX && mx <= bbX + bbW && my >= sY && my <= sY + bbH) callbacks.startGame(false);
-        if (mx >= bbX && mx <= bbX + bbW && my >= sY + 44 && my <= sY + 44 + bbH) callbacks.startGame(true);
-        if (mx >= bbX && mx <= bbX + bbW && my >= sY + 88 && my <= sY + 88 + bbH) screenRef.current = "lok_menu";
-        if (mx >= bbX && mx <= bbX + bbW && my >= sY + 132 && my <= sY + 132 + bbH) { screenRef.current = "settings_menu"; refMenuScroll.current = 0; }
-        if (mx >= bbX && mx <= bbX + bbW && my >= sY + 176 && my <= sY + 176 + bbH) screenRef.current = "bestiary";
+        if (mx >= bbX && mx <= bbX + bbW && my >= sY + 1 * (bh + gapY) && my <= sY + 1 * (bh + gapY) + bbH) callbacks.startGame(true);
+        if (mx >= bbX && mx <= bbX + bbW && my >= sY + 2 * (bh + gapY) && my <= sY + 2 * (bh + gapY) + bbH) screenRef.current = "lok_menu";
+        if (mx >= bbX && mx <= bbX + bbW && my >= sY + 3 * (bh + gapY) && my <= sY + 3 * (bh + gapY) + bbH) { screenRef.current = "settings_menu"; refMenuScroll.current = 0; }
+        if (mx >= bbX && mx <= bbX + bbW && my >= sY + 4 * (bh + gapY) && my <= sY + 4 * (bh + gapY) + bbH) screenRef.current = "bestiary";
         callbacks.setTick(t => t + 1);
       }
     } else if (screen === "lok_menu") {
@@ -439,7 +436,7 @@ export function setupInputListeners(
                                item.key === "titleStyle" ? ["standard", "advanced", "neon", "retro", "glitch", "minimal", "pixel"] :
                                item.key === "particleStyle" ? ["original", "new", "sparkle", "snow", "none"] :
                                item.key === "minimapPosition" ? ["bottom-right", "bottom-left", "top-right", "top-left", "bottom-center", "top-center", "center"] :
-                               item.key === "physicsMode" ? ["standard", "bounce_only", "attack_on_contact", "super_bouncy", "lead_weights", "phantoms"] :
+                               item.key === "physicsMode" ? ["standard", "classic_weapons", "bounce_only", "attack_on_contact", "super_bouncy", "lead_weights", "phantoms"] :
                                ["standard", "phantoms", "super_bouncy", "lead_weights"];
                 const cur = (state as any)[item.key] as string;
                 const idx = Math.max(0, opts.indexOf(cur));
