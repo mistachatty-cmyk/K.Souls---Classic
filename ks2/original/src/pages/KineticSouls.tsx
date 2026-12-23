@@ -1,3 +1,4 @@
+import { DisgustTag } from "../../../src/shared/DisgustTag";
 import { 
   ARENA_W, ARENA_H, CHAR_RADIUS, BOT_MIN_INTERVAL, 
   BOT_MAX_INTERVAL, SCOREBOARD_H, GRID_CELL_SIZE 
@@ -2784,6 +2785,9 @@ export default function KineticSouls() {
           </section>
         </div>
       )}
+
+      {/* Added 2026-12-23: the owner's verdict on this look. Nothing else in Classic changes. */}
+      {screenRef.current === "menu" && !new URLSearchParams(location.search).has("embed") && <DisgustTag />}
 
       {/* Main Menu Passport Overlay */}
       {screenRef.current === "menu" && (

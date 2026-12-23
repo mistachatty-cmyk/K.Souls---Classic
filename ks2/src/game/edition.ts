@@ -7,5 +7,6 @@ export function prefersClassic(): boolean {
 
 export function openClassic(): void {
   try { localStorage.setItem(KEY, "classic"); } catch { /* storage blocked: this visit only */ }
+  if (import.meta.env.MODE === "single") { location.hash = "classic"; location.reload(); return; }
   location.href = "./classic.html";
 }
