@@ -2869,7 +2869,7 @@ export default function KineticSouls() {
       )}
 
       {screenRef.current === "menu" && (
-        <button type="button" onClick={() => setShowUpdates(true)} style={{ position: "fixed", bottom: 40, left: 12, zIndex: 100, padding: "8px 14px", background: "#14142a", color: "#c9bcff", border: "1px solid #6f5fc4", borderRadius: 4, font: "bold 11px monospace", cursor: "pointer" }}>
+        <button type="button" onClick={() => setShowUpdates(true)} style={{ position: "absolute", top: 134, left: 12, zIndex: 100, padding: "8px 14px", background: "#14142a", color: "#c9bcff", border: "1px solid #6f5fc4", borderRadius: 4, font: "bold 11px monospace", cursor: "pointer" }}>
           UPDATES
         </button>
       )}
@@ -3377,7 +3377,8 @@ export default function KineticSouls() {
           transform: "translateX(-50%)",
           display: "flex",
           flexDirection: "column",
-          alignItems: stateRef.current.classicMenu ? "center" : "flex-end",
+          alignItems: "center",
+          pointerEvents: "none",
           zIndex: 50,
           width: "100%",
           maxWidth: ARENA_W,
@@ -3386,6 +3387,7 @@ export default function KineticSouls() {
         <button
           onClick={() => setShowSkins(!showSkins)}
           style={{
+            pointerEvents: "auto",
             background: "rgba(0,0,0,0.85)",
             color: "#fff",
             border: "1px solid rgba(255,255,255,0.2)",
@@ -3402,6 +3404,7 @@ export default function KineticSouls() {
         {showSkins && (
           <div
             style={{
+              pointerEvents: "auto",
               display: "flex",
               gap: 4,
               background: "rgba(0,0,0,0.95)",

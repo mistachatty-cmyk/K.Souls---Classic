@@ -1,4 +1,4 @@
-import { MENU, bigTop } from "../modern/menuLayout";
+import { menuButtons } from "../modern/menuLayout";
 import { MutableRefObject } from "react";
 import { GameState, ThemeMode, LokModifier, CameraMode, WeaponStyle, Environment, ViewMode, Character, Particle, Projectile, Sabre } from "../game/types";
 import { SETTINGS_DATA, LOK_MENU_DATA, KINETIC_MODEL_OPTIONS, KINETIC_MODEL_PICKER_HEIGHT } from "../render/DrawUI";
@@ -346,24 +346,15 @@ export function setupInputListeners(
         if (mx >= W - 160 && mx <= W - 10 && my >= H - 40 && my <= H - 10) screenRef.current = "lok_menu";
         callbacks.setTick(t => t + 1);
       } else {
-        const { bw, bh, gap: gapY, bbW, bbH } = MENU;
-        const col1X = cx - bw - 10, col2X = cx + 10;
-        const modeVals = ["timer", "score", "unlimited", "horde", "infection", "boss_rush"];
-        const oppVals = ["pvp", "bot", "ffa", "host", "join", "squad"];
-        for (let i = 0; i < MENU.rows; i++) {
-          const by = MENU.top + i * (bh + gapY);
-          if (my < by || my > by + bh) continue;
-          if (mx >= col1X && mx <= col1X + bw) callbacks.updateConfig("mode", modeVals[i]);
-          if (mx >= col2X && mx <= col2X + bw) callbacks.updateConfig("opp", oppVals[i]);
+        for (const b of menuButtons(state.opponent)) {
+          if (mx < b.x || mx > b.x + b.w || my < b.y || my > b.y + b.h) continue;
+          if (b.group !== "action") callbacks.updateConfig(b.group, b.id);
+          else if (b.id === "start") callbacks.startGame(false);
+          else if (b.id === "xxl") callbacks.startGame(true);
+          else if (b.id === "bestiary") screenRef.current = "bestiary";
+          else if (b.id === "lok") screenRef.current = "lok_menu";
+          else { screenRef.current = "settings_menu"; refMenuScroll.current = 0; }
         }
-        const sY = bigTop();
-        const bbX = cx - bbW / 2;
-
-        if (mx >= bbX && mx <= bbX + bbW && my >= sY && my <= sY + bbH) callbacks.startGame(false);
-        if (mx >= bbX && mx <= bbX + bbW && my >= sY + 1 * (bh + gapY) && my <= sY + 1 * (bh + gapY) + bbH) callbacks.startGame(true);
-        if (mx >= bbX && mx <= bbX + bbW && my >= sY + 2 * (bh + gapY) && my <= sY + 2 * (bh + gapY) + bbH) screenRef.current = "lok_menu";
-        if (mx >= bbX && mx <= bbX + bbW && my >= sY + 3 * (bh + gapY) && my <= sY + 3 * (bh + gapY) + bbH) { screenRef.current = "settings_menu"; refMenuScroll.current = 0; }
-        if (mx >= bbX && mx <= bbX + bbW && my >= sY + 4 * (bh + gapY) && my <= sY + 4 * (bh + gapY) + bbH) screenRef.current = "bestiary";
         callbacks.setTick(t => t + 1);
       }
     } else if (screen === "lok_menu") {

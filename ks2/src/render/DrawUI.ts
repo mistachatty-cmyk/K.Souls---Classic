@@ -1,4 +1,5 @@
-import { MENU, bigTop, SQUADS } from "../modern/menuLayout";
+import { menuButtons } from "../modern/menuLayout";
+import { drawRedArena, drawStackedTitle } from "../modern/redArena";
 ﻿import { ARENA_W, ARENA_H, SCOREBOARD_H, GRID_CELL_SIZE, BASE_PARTS } from "../game/constants";
 import type { GameState, ThemeMode, GameMode, OpponentMode, LokModifier, CameraMode, WeaponStyle, Environment, ViewMode, WeaponType, KineticType, SkinType, Character, KineticModelStyle } from "../game/types";
 import { drawWeapon, renderChar } from "./DrawEntities";
@@ -450,8 +451,7 @@ export function drawThemeBackground(
       ctx.fillRect(sx2, sy2, 1, 1);
     }
   } else if (theme === "classic") {
-    ctx.fillStyle = "#080814";
-    ctx.fillRect(0, yOff, w, h);
+    drawRedArena(ctx, ts, w, h, yOff);
   } else {
     ctx.fillStyle = "#1a1a2a";
     ctx.fillRect(0, yOff, w, h);
@@ -924,157 +924,51 @@ export function drawModernMainMenu(
     ctx.save();
     ctx.strokeStyle = "rgba(200, 150, 255, 0.15)";
     ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(W / 2, 54, 80 + Math.sin(ts * 0.001) * 10, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.arc(W / 2, 54, 100 + Math.cos(ts * 0.0015) * 10, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(W / 2, 82, 100 + Math.sin(ts * 0.001) * 10, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(W / 2, 82, 122 + Math.cos(ts * 0.0015) * 10, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
   }
 
-  ctx.save();
-  if (state.menuPulse && state.titleStyle !== "minimal") {
-    const scalePulse = 1 + Math.sin(ts / 150) * 0.03;
-    ctx.translate(W / 2, 54);
-    ctx.scale(scalePulse, scalePulse);
-    ctx.translate(-W / 2, -54);
-  }
+  drawStackedTitle(ctx, state, W / 2, ts);
 
   ctx.textAlign = "center";
-  ctx.textBaseline = "top";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#ffff00";
+  ctx.font = "bold 15px monospace";
+  ctx.shadowBlur = 10;
+  ctx.shadowColor = "rgba(255,215,0,0.6)";
+  ctx.fillText(currentSplash, W / 2, 166);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#a89090";
+  ctx.font = "bold 14px monospace";
+  ctx.fillText("A U T O   B A T T L E   A R E N A", W / 2, 192);
+  ctx.fillStyle = "#c9b8b8";
+  ctx.fillText("GAME MODE", W / 2, 218);
+  ctx.fillText("OPPONENT", W / 2, 318);
 
-  switch (state.titleStyle) {
-    case "neon":
-      ctx.shadowBlur = 20;
-      ctx.shadowColor = "#00ffff";
-      ctx.fillStyle = "#00ffff";
-      ctx.font = "bold 48px monospace";
-      ctx.fillText("KINETIC SOULS 2", W / 2, 30);
-      ctx.shadowBlur = 0;
-      break;
-    case "retro":
-      ctx.fillStyle = "#0f0";
-      ctx.font = "bold 48px monospace";
-      ctx.fillText("KINETIC SOULS 2", W / 2, 30);
-      break;
-    case "glitch":
-      const offset = Math.sin(ts * 0.01) * 3;
-      ctx.font = "bold 48px monospace";
-      ctx.fillStyle = "#ff0000";
-      ctx.fillText("KINETIC SOULS 2", W / 2 + offset, 30);
-      ctx.fillStyle = "#00ff00";
-      ctx.fillText("KINETIC SOULS 2", W / 2 - offset, 30);
-      ctx.fillStyle = "#ffffff";
-      ctx.fillText("KINETIC SOULS 2", W / 2, 30);
-      break;
-    case "minimal":
-      ctx.fillStyle = "rgba(255,255,255,0.7)";
-      ctx.font = "32px sans-serif";
-      ctx.fillText("KINETIC SOULS 2", W / 2, 40);
-      break;
-    case "pixel":
-      ctx.imageSmoothingEnabled = false;
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 48px monospace";
-      ctx.fillText("KINETIC SOULS 2", W / 2, 30);
-      ctx.imageSmoothingEnabled = true;
-      break;
-    case "advanced":
-    case "standard":
-    default:
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 48px monospace";
-      ctx.fillText("KINETIC SOULS 2", W / 2, 30);
-      break;
+  for (const b of menuButtons(opp)) {
+    const hover = mouse.x >= b.x && mouse.x <= b.x + b.w && mouse.y >= b.y && mouse.y <= b.y + b.h;
+    if (b.id === "settings" || b.id === "lok") {
+      ctx.fillStyle = b.id === "lok" ? (hover ? "#ffe033" : "#ffd700") : hover ? "#aaccff" : "#88aaff";
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.fillStyle = "#000";
+      ctx.font = "bold 12px monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2);
+      continue;
+    }
+    const active = b.group === "mode" ? mode === b.id : b.group === "opp" ? opp === b.id : b.id === "start";
+    drawBtn(ctx, b.label, b.x, b.y, b.w, b.h, hover, theme, active, true);
   }
-  ctx.restore();
 
-  ctx.fillStyle = "rgba(255,255,255,0.45)";
+  ctx.fillStyle = "#8d7474";
   ctx.font = "12px monospace";
-  ctx.fillText("Welcome back, Sire.", W / 2, 84);
-
-  ctx.fillStyle = "rgba(255,255,255,0.28)";
-  ctx.font = "11px monospace";
-  const splash = currentSplash;
-  ctx.fillText(splash, W / 2, 100);
-
-  const { bw, bh, gap: gapY } = MENU;
-  const col1X = W / 2 - bw - 10;
-  const col2X = W / 2 + 10;
-
-  const modeButtons: { label: string; value: GameMode }[] = [
-    { label: "Timer", value: "timer" },
-    { label: "Score", value: "score" },
-    { label: "Unlimited", value: "unlimited" },
-    { label: "Horde", value: "horde" },
-    { label: "Infection", value: "infection" },
-    { label: "Boss Rush", value: "boss_rush" },
-  ];
-  const oppButtons: { label: string; value: string }[] = [
-    { label: "PvP", value: "pvp" },
-    { label: "vs Bot", value: "bot" },
-    { label: "FFA", value: "ffa" },
-    { label: "Host Game", value: "host" },
-    { label: "Join Game", value: "join" },
-    { label: (SQUADS as readonly string[]).includes(opp) ? `Squad ${opp}` : "Squad", value: (SQUADS as readonly string[]).includes(opp) ? opp : "1v1" },
-  ];
-
-  let sY = 130;
-  ctx.fillStyle = "rgba(255,255,255,0.5)";
-  ctx.font = "10px monospace";
-  ctx.textAlign = "left";
-  ctx.fillText("MODE", col1X, sY);
-  ctx.textAlign = "left";
-  ctx.fillText("OPPONENT", col2X, sY);
-  sY += 14;
-
-  const maxRows = Math.max(modeButtons.length, oppButtons.length);
-  for (let i = 0; i < maxRows; i++) {
-    if (modeButtons[i]) {
-      const bx = col1X, by = sY + i * (bh + gapY);
-      const hover =
-        mouse.x >= bx &&
-        mouse.x <= bx + bw &&
-        mouse.y >= by &&
-        mouse.y <= by + bh;
-      drawBtn(ctx, modeButtons[i].label, bx, by, bw, bh, hover, theme, mode === modeButtons[i].value);
-    }
-    if (oppButtons[i]) {
-      const bx = col2X, by = sY + i * (bh + gapY);
-      const hover =
-        mouse.x >= bx &&
-        mouse.x <= bx + bw &&
-        mouse.y >= by &&
-        mouse.y <= by + bh;
-      drawBtn(ctx, oppButtons[i].label, bx, by, bw, bh, hover, theme, opp === oppButtons[i].value);
-    }
-  }
-
-  sY = bigTop();
-
-  const bigBtns: { label: string; y: number }[] = [
-    { label: "▶  START GAME", y: sY },
-    { label: "XXL ARENA", y: sY + bh + gapY },
-    { label: "LOK MENU", y: sY + (bh + gapY) * 2 },
-    { label: "SETTINGS", y: sY + (bh + gapY) * 3 },
-    { label: "BESTIARY", y: sY + (bh + gapY) * 4 },
-  ];
-  const { bbW, bbH } = MENU;
-  const bbX = W / 2 - bbW / 2;
-  for (const btn of bigBtns) {
-    const hover =
-      mouse.x >= bbX &&
-      mouse.x <= bbX + bbW &&
-      mouse.y >= btn.y &&
-      mouse.y <= btn.y + bbH;
-    drawBtn(ctx, btn.label, bbX, btn.y, bbW, bbH, hover, theme);
-  }
-
-  ctx.fillStyle = "rgba(255,255,255,0.18)";
-  ctx.font = "10px monospace";
   ctx.textAlign = "center";
-  ctx.fillText(
-    "A = Spawn P1 · L = Spawn P2 · Q = Auto · P = Pause · M = Live Mods",
-    W / 2,
-    H - 30,
-  );
+  ctx.textBaseline = "middle";
+  ctx.fillText("P1: Press [A] to spawn  |  P2: Press [L] to spawn", W / 2, 528);
+  ctx.fillText("Q = Auto  |  P = Pause  |  M = Live Mods", W / 2, 546);
+  ctx.textBaseline = "alphabetic";
 }
 
 export function drawMainMenu(
