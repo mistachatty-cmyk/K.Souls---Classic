@@ -25,11 +25,14 @@ import { UpdateTree } from "../modern/UpdateTree";
 import { play, unlockAudio } from "../modern/audio";
 import { announce, drawOverWorld, drawScreen, drawUnder, gravitySign, onImpact, onKnockout, resetFx, stepFx } from "../modern/fx";
 import { alive, emptyTally, winnerText, BOSS_WAVES, INFECTION_SECONDS } from "../modern/modes";
-import { loadProfile, saveProfile, loadSettings, saveSettings } from "../modern/profile";
+import { loadProfile, saveProfile, loadSettings, saveSettings, scoreRun } from "../modern/profile";
 import { drawMenuExtras } from "../modern/menuExtras";
 import { nextSquad } from "../modern/menuLayout";
 import { updateBehaviors } from "../systems/Behaviors";
 import { setupInputListeners } from "../systems/Input";
+import { Online, offline, type OnlineStatus, type Snapshot } from "../modern/online";
+import { DraftPanel, PortraitShell } from "../modern/Overlays";
+import { applyUpgrade, draft, noBuffs, picksDue, type BuffId, type UPGRADES } from "../modern/upgrades";
 import { getWeaponTip, ObjectPoolSystem } from "../game/utils";
 
 const SPLASH_ARCHIVE = [
@@ -160,6 +163,17 @@ export default function KineticSouls() {
     y: number;
   } | null>(null);
   const [, setTick] = useState(0);
+  const [net, setNet] = useState<OnlineStatus>(offline);
+  const [cards, setCards] = useState<typeof UPGRADES | null>(null);
+  const onlineRef = useRef<Online | null>(null);
+  const cardsRef = useRef<typeof UPGRADES | null>(null);
+  const buffsRef = useRef(noBuffs());
+  const picksRef = useRef(0);
+  const runMsRef = useRef(0);
+  const overtimeRef = useRef(false);
+  const remoteSpawnRef = useRef(false);
+  const spawnP2Ref = useRef<() => void>(() => {});
+  const updateConfigRef = useRef<(key: string, value: any) => void>(() => {});
   const dismissHowToPlay = useCallback(() => {
     try { window.localStorage.setItem(TUTORIAL_SEEN_KEY, "1"); } catch { /* Keep the tutorial dismissible if storage is unavailable. */ }
     setShowHowToPlay(false);
@@ -295,6 +309,7 @@ export default function KineticSouls() {
      fruitNinjaFx: false,
      sound: true,
      disgustStamp: true,
+     record: "",
      optCache: true,
      optDelta: true,
       optGravity: false, // DEFAULT: OFF - Kinetics bounce like DVD logo
@@ -621,7 +636,7 @@ export default function KineticSouls() {
    */
   const endGame = useCallback(() => {
     const st = stateRef.current;
-    if (st.over) return;
+    if (st.over || onlineRef.current?.guest) return;
     const winner = winnerText(st, tallyRef.current, dataRef.chars.current);
     resetFx(st);
     play("win", st.sound);
@@ -632,9 +647,11 @@ export default function KineticSouls() {
       coins: lokCoinsRef.current, matches: profile.matches + 1, wins: profile.wins + (won ? 1 : 0),
       bestWave: Math.max(profile.bestWave, st.mode === "boss_rush" ? Math.min(st.bossWave, BOSS_WAVES) : 0),
     });
+    const record = scoreRun(st.mode, won, runMsRef.current, alive(dataRef.chars.current, 1));
     stateRef.current = {
-      ...st, running: false, over: true, paused: false, winner, draggingId: null,
+      ...st, running: false, over: true, paused: false, winner, record, draggingId: null,
     };
+    onlineRef.current?.tick(1000, stateRef.current, dataRef.chars.current, dataRef.projs.current);
     screenRef.current = "over";
     setPassport((p) => ({ ...p, lokCoins: lokCoinsRef.current }));
   }, []);
@@ -683,6 +700,14 @@ export default function KineticSouls() {
    * Initializes and starts a new game based on current configuration refs.
    */
   const startGame = useCallback((xxl?: boolean) => {
+    if (onlineRef.current?.guest) return; // the host starts online matches
+    if (refs.opp.current === "host" && refs.mode.current !== "score") refs.mode.current = "timer";
+    buffsRef.current = noBuffs();
+    picksRef.current = 0;
+    runMsRef.current = 0;
+    overtimeRef.current = false;
+    cardsRef.current = null;
+    setCards(null);
     // Bug Fix: Safely catching resetCharIdCounter() to prevent TypeError crashes if Spawner.ts isn't fully updated
     try { resetCharIdCounter(); } catch(e) { console.warn("resetCharIdCounter missing"); }
     if (xxl === true) {
@@ -792,6 +817,7 @@ export default function KineticSouls() {
 
   const spawnP1 = useCallback(() => {
     const st = stateRef.current;
+    if (onlineRef.current?.guest) { onlineRef.current.spawn(); return; }
     if (st.paused) return;
     const { x, y } = getDynamicSpawn(1, st);
     const c = spawnCharacter(
@@ -800,12 +826,17 @@ export default function KineticSouls() {
     );
     c.vx = 8 + Math.random() * 4;
     c.vy = (Math.random() - 0.5) * 4;
+    c.maxHp = Math.round(c.maxHp * buffsRef.current.hp); c.hp = c.maxHp;
+    c.scale *= buffsRef.current.size;
     dataRef.chars.current.push(c);
     setTick(t => t + 1);
     }, [dataRef.chars, getDynamicSpawn]);
 
   const spawnP2 = useCallback(() => {
     const st = stateRef.current;
+    if (onlineRef.current?.guest) { onlineRef.current.spawn(); return; }
+    // Online, team 2 belongs to the other player.
+    if (onlineRef.current?.hosting && !remoteSpawnRef.current) return;
     if (st.paused) return;
     const kineticTypes: KineticType[] = [
       "standard", "tank", "assassin", "ninja", "sniper", "mage", "ghost",
@@ -824,21 +855,6 @@ export default function KineticSouls() {
     dataRef.chars.current.push(c);
     setTick(t => t + 1);
   }, [dataRef.chars, getDynamicSpawn]);
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const lokCode = params.get("lok");
-    if (lokCode) {
-      window.history.replaceState({}, document.title, window.location.pathname);
-      setJoinInput(lokCode.toUpperCase());
-      refs.opp.current = "pvp";
-      stateRef.current.opponent = "pvp";
-      // BUG FIX: This button would persist because startGame wasn't being called
-      // after the state was set. Adding a small delay allows React to update
-      // the state before we try to start the game.
-      startGame();
-    }
-  }, [startGame, refs]);
 
   /**
    * Main Game Engine Loop
@@ -945,6 +961,22 @@ export default function KineticSouls() {
         let updatePhysics =
           (state.running && !state.paused) ||
           (screen === "menu" && state.menuSimulator);
+
+        const guest = onlineRef.current?.guest ?? false;
+        if (guest && screen === "game") {
+          updatePhysics = false;
+          const step = dtRaw / 16.666;
+          if (state.running && !state.paused) for (const c of dataRef.chars.current) { c.x += c.vx * step; c.y += c.vy * step; }
+        }
+        if (screen === "game" && state.running && !guest) {
+          if (cardsRef.current) { state.paused = true; updatePhysics = false; }
+          else if (picksDue(state.mode, state.p1Score, state.bossWave, state.timeLeft) > picksRef.current) {
+            picksRef.current++;
+            cardsRef.current = draft();
+            setCards(cardsRef.current);
+          } else if (!state.paused) runMsRef.current += dtRaw;
+          onlineRef.current?.tick(dtRaw, state, dataRef.chars.current, dataRef.projs.current);
+        }
 
         if (updatePhysics && state.hitPause > 0 && state.juice !== "off") {
           state.hitPause -= dtRaw;
@@ -1124,7 +1156,13 @@ export default function KineticSouls() {
              if (timeRef.timerAcc.current >= 1000) {
                timeRef.timerAcc.current -= 1000;
                state.timeLeft -= 1;
-               if (state.timeLeft <= 0) endGame();
+               if (state.timeLeft <= 0) {
+                 if (state.mode === "timer" && !overtimeRef.current && state.opponent !== "ffa" && state.p1Score === state.p2Score) {
+                   overtimeRef.current = true;
+                   state.timeLeft = 15;
+                   announce("OVERTIME  -  NEXT KNOCKOUT WINS");
+                 } else endGame();
+               }
              }
            }
            if (state.modifier === "shrinking_arena") {
@@ -2065,6 +2103,13 @@ export default function KineticSouls() {
                     state.timeScale = 0.2;
                   }
 
+                  if (overtimeRef.current && state.p1Score !== state.p2Score) endGame();
+                  const total = state.p1Score + state.p2Score;
+                  if (state.mode === "unlimited" && total > 0 && total % 25 === 0) {
+                    lokCoinsRef.current += 25;
+                    announce(`${total} KNOCKOUTS  +25 LoK`);
+                  }
+
                   if (state.mode === "score" && state.scoreLimit !== Infinity) {
                     if (state.p1Score >= state.scoreLimit || state.p2Score >= state.scoreLimit) {
                       endGame();
@@ -2077,7 +2122,18 @@ export default function KineticSouls() {
 
             if (screen === "game" && state.running) {
               const fighters = dataRef.chars.current;
-              if (state.mode === "infection" && (alive(fighters, 1) === 0 || alive(fighters, 2) === 0 || state.timeLeft <= 0)) endGame();
+              if (state.mode === "infection" && (alive(fighters, 1) === 0 || state.timeLeft <= 0)) endGame();
+              // Outbreak: more zombies keep arriving, faster as the clock runs down.
+              if (state.mode === "infection" && !state.paused) {
+                timeRef.botTimer.current += dtRaw;
+                if (timeRef.botTimer.current >= 1500 + state.timeLeft * 30) {
+                  timeRef.botTimer.current = 0;
+                  const { x, y } = getDynamicSpawn(2, state);
+                  const z = spawnCharacter(2, state.modifier, fighters, false, state.optPool, "none", state.fighterSpeed, x, y, "zombie", p2SkinRef.current);
+                  z.vx = -(5 + Math.random() * 4); z.vy = (Math.random() - 0.5) * 6;
+                  fighters.push(z);
+                }
+              }
               if (state.mode === "boss_rush" && alive(fighters, 1) === 0) endGame();
               stepFx(state, fighters, dtRaw);
               framesRef.current.push({
@@ -2673,7 +2729,7 @@ export default function KineticSouls() {
         spawnExplosion: (x: number, y: number, color: string) => {
           spawnExplosion(x, y, undefined, stateRef.current.theme, stateRef.current, dataRef.parts.current, undefined, color);
         },
-        updateConfig: (key: string, value: any) => {
+        updateConfig: (updateConfigRef.current = (key: string, value: any) => {
           if (value === "header") return; // Safely ignore category header clicks
           if (key === "kineticStyle" && isKineticModelStyle(value)) {
             selectKineticModelStyle(value);
@@ -2691,7 +2747,7 @@ export default function KineticSouls() {
           else if (key === 'env') { refs.env.current = value; stateRef.current.environment = value; }
           else if (key === 'view') { refs.view.current = value; stateRef.current.viewMode = value; }
           else if (key === 'opp') { refs.opp.current = value; stateRef.current.opponent = value; }
-        }
+        })
       }
     );
 
@@ -2802,6 +2858,68 @@ export default function KineticSouls() {
     </div>
   );
 
+  spawnP2Ref.current = spawnP2;
+  useEffect(() => {
+    const online = new Online({
+      status: setNet,
+      remoteSpawn: () => { remoteSpawnRef.current = true; spawnP2Ref.current(); remoteSpawnRef.current = false; },
+      applySnapshot: (m: Snapshot) => {
+        const st = stateRef.current;
+        const before = `${screenRef.current}|${st.p1Score}|${st.p2Score}|${st.paused}`;
+        Object.assign(st, m.state);
+        if ((m.state.timeLeft as number) < 0) st.timeLeft = Infinity;
+        if ((m.state.scoreLimit as number) < 0) st.scoreLimit = Infinity;
+        refs.theme.current = st.theme;
+        dataRef.chars.current = m.chars;
+        dataRef.projs.current = m.projs;
+        screenRef.current = st.over ? "over" : "game";
+        if (before !== `${screenRef.current}|${st.p1Score}|${st.p2Score}|${st.paused}`) setTick((t) => t + 1);
+      },
+      peerLeft: () => {
+        if (online.guest && screenRef.current !== "menu") { screenRef.current = "menu"; stateRef.current.running = false; }
+        setTick((t) => t + 1);
+      },
+    });
+    onlineRef.current = online;
+    const invite = new URLSearchParams(location.search).get("lok")?.toUpperCase().match(/LOK-\d{4}/)?.[0];
+    if (invite) { refs.opp.current = "join"; stateRef.current.opponent = "join"; setJoinInput(invite); window.history.replaceState({}, document.title, location.pathname); online.open("guest", invite); setTick((t) => t + 1); }
+    const leave = () => online.close();
+    window.addEventListener("pagehide", leave);
+    return () => { window.removeEventListener("pagehide", leave); online.close(); };
+  }, []);
+
+  // Open the host's room when the lobby appears; leave the room when another opponent is picked.
+  useEffect(() => {
+    const online = onlineRef.current;
+    if (!online || screenRef.current !== "menu") return;
+    const opp = stateRef.current.opponent;
+    if (opp === "host" && online.status.role !== "host") online.open("host", hostCodeRef.current);
+    else if (opp !== "host" && opp !== "join" && online.status.role !== "off") online.close();
+  });
+
+  const pickUpgrade = (id: BuffId) => {
+    applyUpgrade(id, dataRef.chars.current, buffsRef.current, (n) => {
+      const st = stateRef.current;
+      return Array.from({ length: n }, (_, i) => {
+        const { x, y } = getDynamicSpawn(1, st);
+        const c = spawnCharacter(1, st.modifier, dataRef.chars.current, true, st.optPool, st.weaponStyle, st.fighterSpeed, x, y, (["standard", "tank", "assassin", "ninja"] as KineticType[])[i % 4], p1SkinRef.current);
+        c.vx = 6 + Math.random() * 5; c.vy = (Math.random() - 0.5) * 4;
+        dataRef.chars.current.push(c);
+        return c;
+      });
+    });
+    cardsRef.current = null;
+    setCards(null);
+    stateRef.current.paused = false;
+  };
+  const goScreen = (next: string) => {
+    if (next === "menu") { stateRef.current.running = false; cardsRef.current = null; setCards(null); }
+    screenRef.current = next as ScreenState;
+    refMenuScroll.current = 0;
+    setTick((t) => t + 1);
+  };
+  const arenaBottom = 8 + Math.ceil((window.innerWidth * (ARENA_H + SCOREBOARD_H)) / ARENA_W);
+
   if (CARD) return <canvas ref={canvasRef} width={ARENA_W} height={ARENA_H + SCOREBOARD_H} aria-hidden="true" style={{ display: "block", width: "100vw", height: "100vh", objectFit: "cover", background: "#080b12", pointerEvents: "none" }} />;
 
   return (
@@ -2811,7 +2929,8 @@ export default function KineticSouls() {
         height: "100vh",
         background: "#000",
         display: "flex",
-        alignItems: "center",
+        alignItems: isPortrait ? "flex-start" : "center",
+        paddingTop: isPortrait ? 8 : 0,
         justifyContent: "center",
         overflow: "hidden",
         position: "relative",
@@ -2865,7 +2984,7 @@ export default function KineticSouls() {
       {screenRef.current === "menu" && (
         <nav aria-label="Credits" style={{ position: "fixed", bottom: 2, left: 0, right: 0, zIndex: 90, display: "flex", justifyContent: "center", gap: 14, font: "10px monospace", pointerEvents: "none" }}>
           <a href="https://lokservices.gsix.online/" target="_blank" rel="noreferrer" style={{ color: "#b6a1ff", pointerEvents: "auto" }}>Powered by Lok Services</a>
-          <a href="https://keepsakes.gsix.online/" target="_blank" rel="noreferrer" style={{ color: "#b6a1ff", pointerEvents: "auto" }}>Designed by G6 Designs</a>
+          <a href="https://keepsakes.gsix.online/" target="_blank" rel="noreferrer" style={{ color: "#b6a1ff", pointerEvents: "auto" }}>Designed by GSix Designs</a>
         </nav>
       )}
 
@@ -2940,10 +3059,10 @@ export default function KineticSouls() {
        {/* Networking / Lobby Overlay (.io style) */}
        {screenRef.current === "menu" && (stateRef.current.opponent === "host" || stateRef.current.opponent === "join") && (
         <div style={{
-          position: "absolute", top: "50%", left: "50%", transform: "translate(-50%, -50%)",
+          position: "fixed", top: "50%", left: "50%", transform: "translate(-50%, -50%)",
           background: "rgba(10, 5, 20, 0.95)", border: "2px solid #ffd700", borderRadius: "8px",
           padding: "30px", display: "flex", flexDirection: "column", alignItems: "center",
-          boxShadow: "0 0 40px rgba(255, 215, 0, 0.2)", zIndex: 200, minWidth: "320px",
+          boxShadow: "0 0 40px rgba(255, 215, 0, 0.2)", zIndex: 1100, minWidth: "320px",
           backdropFilter: "blur(8px)"
         }}>
           <style>{`
@@ -2959,7 +3078,7 @@ export default function KineticSouls() {
             <>
               <div style={{ color: "#aaa", fontFamily: "monospace", fontSize: "12px", marginBottom: "8px" }}>Share this LoK Code with your opponent:</div>
               <div style={{ background: "#000", border: "1px dashed #4466ff", padding: "12px 24px", fontSize: showHostLink ? "16px" : "28px", color: "#55aaff", fontFamily: "monospace", fontWeight: "bold", letterSpacing: showHostLink ? "0px" : "4px", borderRadius: "4px", marginBottom: "10px", userSelect: "all", cursor: "copy", wordBreak: "break-all", textAlign: "center" }}>
-                {showHostLink ? `${window.location.origin}?lok=${hostCodeRef.current}` : hostCodeRef.current}
+                {showHostLink ? `${window.location.origin}${window.location.pathname}?lok=${hostCodeRef.current}` : hostCodeRef.current}
               </div>
               
               {isLoadingLink ? (
@@ -2975,14 +3094,9 @@ export default function KineticSouls() {
                  </button>
               )}
 
-              <div style={{ color: "#fff", fontFamily: "monospace", fontSize: "13px", marginBottom: "24px", display: "flex", alignItems: "center", gap: "10px" }}>
-                <div style={{ width: "12px", height: "12px", borderRadius: "50%", background: "#00ff88", boxShadow: "0 0 10px #00ff88", animation: "pulse-dot 1.5s infinite ease-in-out" }} />
-                Waiting for challenger...
-              </div>
-              <button onClick={() => {
-                refs.opp.current = "pvp"; stateRef.current.opponent = "pvp"; startGame(); 
-              }} style={{ width: "100%", padding: "14px", background: "rgba(68, 34, 136, 0.8)", color: "#fff", border: "1px solid #6688ff", cursor: "pointer", fontFamily: "monospace", fontWeight: "bold", borderRadius: "4px", marginBottom: "10px", transition: "all 0.2s" }}>
-                START ANYWAY (LOCAL)
+              <div aria-live="polite" style={{ color: net.peer ? "#00ff88" : "#fff", fontFamily: "monospace", fontSize: "13px", marginBottom: "16px", maxWidth: 300, textAlign: "center" }}>{net.note}</div>
+              <button disabled={!net.peer} onClick={() => { startGame(); setTick(t => t + 1); }} style={{ width: "100%", padding: "14px", background: net.peer ? "#1f8a55" : "#333", color: net.peer ? "#fff" : "#888", border: "1px solid #6688ff", cursor: net.peer ? "pointer" : "not-allowed", fontFamily: "monospace", fontWeight: "bold", borderRadius: "4px", marginBottom: "10px" }}>
+                START MATCH
               </button>
             </>
           ) : (
@@ -3006,15 +3120,9 @@ export default function KineticSouls() {
                 autoComplete="off"
                 style={{ background: "#000", border: "1px solid #ff4444", padding: "12px", fontSize: joinInput.length > 10 ? "14px" : "24px", color: "#ff8888", fontFamily: "monospace", fontWeight: "bold", textAlign: "center", borderRadius: "4px", marginBottom: "24px", width: "85%", outline: "none", letterSpacing: joinInput.length > 10 ? "0px" : "2px" }}
               />
-              <button onClick={() => { 
-                if(joinInput.length >= 4) { refs.opp.current = "pvp"; stateRef.current.opponent = "pvp"; startGame(); } 
-              }} style={{ width: "100%", padding: "14px", background: joinInput.length >= 4 ? "rgba(136, 34, 34, 0.8)" : "rgba(51, 51, 51, 0.8)", color: joinInput.length >= 4 ? "#fff" : "#666", border: joinInput.length >= 4 ? "1px solid #ff6666" : "1px solid #444", cursor: joinInput.length >= 4 ? "pointer" : "not-allowed", fontFamily: "monospace", fontWeight: "bold", borderRadius: "4px", marginBottom: "10px", transition: "all 0.2s" }}>
-                CONNECT & BATTLE
-              </button>
-              <button onClick={() => {
-                refs.opp.current = "pvp"; stateRef.current.opponent = "pvp"; startGame(); 
-              }} style={{ width: "100%", padding: "14px", background: "rgba(68, 34, 136, 0.8)", color: "#fff", border: "1px solid #6688ff", cursor: "pointer", fontFamily: "monospace", fontWeight: "bold", borderRadius: "4px", marginBottom: "10px", transition: "all 0.2s" }}>
-                START ANYWAY (LOCAL)
+              <div aria-live="polite" style={{ color: net.peer ? "#00ff88" : "#fff", fontFamily: "monospace", fontSize: "13px", marginBottom: "16px", maxWidth: 300, textAlign: "center" }}>{net.role === "guest" ? net.note : "Type the host's code, then connect."}</div>
+              <button disabled={!/^LOK-\d{4}$/.test(joinInput)} onClick={() => onlineRef.current?.open("guest", joinInput)} style={{ width: "100%", padding: "14px", background: /^LOK-\d{4}$/.test(joinInput) ? "rgba(136, 34, 34, 0.8)" : "rgba(51, 51, 51, 0.8)", color: "#fff", border: "1px solid #ff6666", cursor: "pointer", fontFamily: "monospace", fontWeight: "bold", borderRadius: "4px", marginBottom: "10px" }}>
+                CONNECT
               </button>
             </>
           )}
@@ -3027,17 +3135,31 @@ export default function KineticSouls() {
         </div>
       )}
 
-      {/* Landscape Enforcement Overlay for Mobile */}
+      {cards && screenRef.current === "game" && <DraftPanel cards={cards} onPick={pickUpgrade} />}
       {isPortrait && (
-        <div style={{ position: "absolute", inset: 0, background: "rgba(10, 5, 15, 0.98)", zIndex: 99999, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "#ffd700", fontFamily: "monospace", textAlign: "center", padding: "20px", backdropFilter: "blur(10px)" }}>
-          <div aria-hidden="true" style={{ width: 40, height: 68, border: "3px solid currentColor", borderRadius: 8, marginBottom: 20, transform: "rotate(-90deg)" }} />
-          <h2 style={{ fontSize: "28px", marginBottom: "10px", textShadow: "0 0 15px rgba(255,215,0,0.6)" }}>ROTATE DEVICE</h2>
-          <p style={{ color: "#fff", fontSize: "14px", maxWidth: "80%", lineHeight: 1.5 }}>Kinetic Souls is optimized for Landscape viewing. Please rotate your phone to access the Ultimate Sandbox.</p>
-        </div>
+        <PortraitShell
+          screen={screenRef.current}
+          state={stateRef.current}
+          mode={stateRef.current.mode}
+          opp={stateRef.current.opponent}
+          arenaBottom={arenaBottom}
+          onChoose={(group, id) => {
+            updateConfigRef.current(group, group === "opp" && /^\dv1$/.test(id) ? "squad" : id);
+            setTick((t) => t + 1);
+          }}
+          onStart={(xxl) => { startGame(xxl); setTick((t) => t + 1); }}
+          onScreen={goScreen}
+          onSpawn={(team) => (team === 1 ? spawnP1() : spawnP2())}
+          onAuto={() => { stateRef.current.p1Auto = !stateRef.current.p1Auto; setTick((t) => t + 1); }}
+          onPause={() => { if (!cardsRef.current) stateRef.current.paused = !stateRef.current.paused; setTick((t) => t + 1); }}
+          onClassic={openClassic}
+          onUpdates={() => setShowUpdates(true)}
+          onHowTo={() => setShowHowToPlay(true)}
+        />
       )}
 
       {/* Sleek Mobile & App HUD */}
-      <div style={{ position: "absolute", top: screenRef.current === "game" ? 68 : 12, right: 12, display: screenRef.current === "menu" || screenRef.current === "game" ? "flex" : "none", gap: "10px", zIndex: 100 }}>
+      <div style={{ position: "absolute", top: screenRef.current === "game" ? 68 : 12, right: 12, display: !isPortrait && (screenRef.current === "menu" || screenRef.current === "game") ? "flex" : "none", gap: "10px", zIndex: 100 }}>
         {deferredPrompt && (
           <button 
             onClick={async () => {
@@ -3365,6 +3487,7 @@ export default function KineticSouls() {
           imageRendering: "pixelated",
           cursor: stateRef.current.handOfGod ? "crosshair" : "default",
           touchAction: "none",
+          ...(isPortrait ? { width: "100vw", height: "auto" } : {}),
         }}
       />
 
@@ -3500,7 +3623,7 @@ export default function KineticSouls() {
         </div>
       )}
 
-      {showMobileUI && screenRef.current === "game" && (
+      {showMobileUI && !isPortrait && screenRef.current === "game" && (
         <div className="ks-touch" style={{ position: "absolute", bottom: 10, display: "flex", flexDirection: "column", gap: 12, width: "100%", padding: "0 20px", boxSizing: "border-box", zIndex: 100, pointerEvents: "none" }}>
           
           <style>{"@media (max-height:500px){.ks-touch{flex-direction:row!important;flex-wrap:wrap;justify-content:center;gap:6px!important}.ks-touch>div{display:contents!important}.ks-touch button{flex:0 0 auto!important;padding:8px 12px!important;font-size:11px!important;opacity:.85}}"}</style>

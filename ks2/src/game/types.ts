@@ -210,6 +210,7 @@ export interface GameState {
    fruitNinjaFx: boolean;
    sound: boolean;
    disgustStamp: boolean;
+   record: string;
    optCache: boolean;
    optDelta: boolean;
    optGravity: boolean;

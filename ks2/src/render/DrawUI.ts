@@ -1594,6 +1594,9 @@ export function drawGameOver(
     ctx.fillText(`P2 Score: ${state.p2Score}`, W / 2, H / 2 + 30);
     ctx.fillStyle = "#aaaaaa";
     ctx.fillText(`Director Score: ${state.directorScore}`, W / 2, H / 2 + 60);
+    ctx.fillStyle = "#ffd700";
+    ctx.font = "bold 14px monospace";
+    ctx.fillText(state.record, W / 2, H / 2 + 80);
 
     ctx.fillStyle = "rgba(255,255,255,0.4)";
     ctx.font = "13px monospace";

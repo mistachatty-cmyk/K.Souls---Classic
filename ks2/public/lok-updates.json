@@ -6,6 +6,21 @@
   "studio": "GSIX",
   "updates": [
     {
+      "number": 8,
+      "version": "2.8.0",
+      "date": "2026-12-23",
+      "publishedAt": "2026-12-23T23:59:00Z",
+      "kind": "expansion",
+      "categoryLabel": "EXPANSION",
+      "categoryColor": "#a678ff",
+      "title": "Phones, wave upgrades and online rooms",
+      "body": [
+        "Upright phones get a full touch menu and control panel.",
+        "Horde, Boss Rush and Infection offer upgrade picks mid-run, ties go to overtime, and best runs are recorded.",
+        "Host Game and Join Game now connect two players with a LOK code. Invite links open straight into the room."
+      ]
+    },
+    {
       "number": 7,
       "version": "2.7.0",
       "date": "2026-12-23",
