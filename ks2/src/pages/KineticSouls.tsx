@@ -963,6 +963,7 @@ export default function KineticSouls() {
           (screen === "menu" && state.menuSimulator);
 
         const guest = onlineRef.current?.guest ?? false;
+        if (screen === "menu") onlineRef.current?.lobby();
         if (guest && screen === "game") {
           updatePhysics = false;
           const step = dtRaw / 16.666;
@@ -2913,7 +2914,7 @@ export default function KineticSouls() {
     stateRef.current.paused = false;
   };
   const goScreen = (next: string) => {
-    if (next === "menu") { stateRef.current.running = false; cardsRef.current = null; setCards(null); }
+    if (next === "menu") { stateRef.current.running = false; cardsRef.current = null; setCards(null); if (onlineRef.current?.guest) onlineRef.current.close(); }
     screenRef.current = next as ScreenState;
     refMenuScroll.current = 0;
     setTick((t) => t + 1);
@@ -3749,7 +3750,7 @@ export default function KineticSouls() {
           fontFamily: "monospace",
           fontSize: "10px",
           pointerEvents: "none"
-        }}>Alpha Test Build v2.6 - Sandbox</div>
+        }}>Alpha Test Build v2.8 - Sandbox</div>
       )}
 
       {/* Dev Mode Unlock Input */}

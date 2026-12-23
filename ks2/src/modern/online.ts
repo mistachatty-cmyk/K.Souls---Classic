@@ -38,6 +38,10 @@ export class Online {
   private timers: number[] = [];
   private lastHeard = 0;
   private sinceSnap = 0;
+  private inMatch = false;
+  private readonly me = Math.random().toString(36).slice(2, 10);
+  private them = "";
+  private refused = false;
   constructor(private hooks: Hooks) {}
 
   get guest() { return this.status.role === "guest"; }
@@ -50,28 +54,51 @@ export class Online {
     this.set({ role, code, peer: false, note: "Connecting..." });
     this.link = openLink(code, (m) => this.receive(m), (ok) => {
       this.set({ note: ok ? (role === "host" ? "Waiting for your challenger..." : "Looking for the host...") : "Cannot reach the server. Check your connection." });
-      if (ok && role === "guest") this.link?.send({ t: "hello" });
+      if (ok && role === "guest") this.hello();
     });
     this.timers.push(window.setInterval(() => {
-      if (this.status.role === "guest" && !this.status.peer) this.link?.send({ t: "hello" });
+      if (this.status.role === "guest" && !this.status.peer) this.hello();
       if (this.status.peer) {
-        this.link?.send({ t: "ping" });
-        if (Date.now() - this.lastHeard > 12000) { this.set({ peer: false, note: "The other player dropped." }); this.hooks.peerLeft(); }
+        this.link?.send({ t: "ping", from: this.me });
+        if (Date.now() - this.lastHeard > 12000) { this.them = ""; this.set({ peer: false, note: "The other player dropped." }); this.hooks.peerLeft(); }
       }
     }, 1500));
   }
 
+  private hello() { if (!this.refused) this.link?.send({ t: "hello", from: this.me }); }
+
+  /** A room holds two players: the host talks to one challenger, and each side ignores everyone else. */
   private receive(m: NetMessage) {
-    this.lastHeard = Date.now();
-    const role = this.status.role;
+    const role = this.status.role, from = String(m.from ?? "");
     if (role === "host" && m.t === "hello") {
-      this.link?.send({ t: "welcome" });
+      if (this.them && this.them !== from) { this.link?.send({ t: "full", to: from, from: this.me }); return; }
+      this.them = from;
+      this.lastHeard = Date.now();
+      this.link?.send({ t: "welcome", to: from, from: this.me });
       if (!this.status.peer) this.set({ peer: true, note: "Challenger connected." });
-    } else if (role === "guest" && m.t === "welcome") {
-      if (!this.status.peer) this.set({ peer: true, note: "Connected. Waiting for the host to start." });
-    } else if (role === "host" && m.t === "spawn") this.hooks.remoteSpawn();
+      return;
+    }
+    if (role === "guest" && (m.t === "welcome" || m.t === "full")) {
+      if (m.to !== this.me || this.status.peer) return;
+      if (m.t === "full") { this.refused = true; this.set({ note: "That room already has two players." }); return; }
+      this.them = from;
+      this.lastHeard = Date.now();
+      this.set({ peer: true, note: "Connected. Waiting for the host to start." });
+      return;
+    }
+    if (!this.them || from !== this.them) return;
+    this.lastHeard = Date.now();
+    if (role === "host" && m.t === "spawn") this.hooks.remoteSpawn();
     else if (role === "guest" && m.t === "snap") this.hooks.applySnapshot(m as unknown as Snapshot);
-    else if (m.t === "bye") { this.set({ peer: false, note: "The other player left." }); this.hooks.peerLeft(); }
+    else if (role === "guest" && m.t === "lobby") { this.set({ note: "The host is in the menu." }); this.hooks.peerLeft(); }
+    else if (m.t === "bye") { this.them = ""; this.set({ peer: false, note: "The other player left." }); this.hooks.peerLeft(); }
+  }
+
+  /** Host: tell the challenger once that the match was left for the menu. */
+  lobby() {
+    if (!this.inMatch || !this.hosting) return;
+    this.inMatch = false;
+    this.link?.send({ t: "lobby", from: this.me });
   }
 
   /** Host: call every frame. Sends the match about ten times a second. */
@@ -80,17 +107,21 @@ export class Online {
     this.sinceSnap += dt;
     if (this.sinceSnap < 100) return;
     this.sinceSnap = 0;
-    this.link?.send(packSnapshot(state, chars, projs));
+    this.inMatch = true;
+    this.link?.send({ ...packSnapshot(state, chars, projs), from: this.me });
   }
 
-  spawn() { this.link?.send({ t: "spawn" }); }
+  spawn() { this.link?.send({ t: "spawn", from: this.me }); }
 
   close() {
-    if (this.link && this.status.peer) this.link.send({ t: "bye" });
+    if (this.link && this.status.peer) this.link.send({ t: "bye", from: this.me });
     this.timers.forEach(clearInterval);
     this.timers = [];
     this.link?.close();
     this.link = null;
+    this.them = "";
+    this.refused = false;
+    this.inMatch = false;
     if (this.status.role !== "off") this.set({ ...offline });
   }
 }
