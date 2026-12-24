@@ -54,6 +54,7 @@ export interface PortraitProps {
   onClassic(): void;
   onUpdates(): void;
   onHowTo(): void;
+  closeUp?: ReactNode;
   children?: ReactNode;
 }
 
@@ -65,6 +66,7 @@ export function PortraitShell(p: PortraitProps) {
   if (p.screen === "game") {
     return (
       <div style={{ ...shell, top: p.arenaBottom, background: "#12050a" }}>
+        {p.closeUp}
         <div style={grid}>
           <button type="button" style={btn("#a82a2a", { minHeight: 96, fontSize: 18 })} onClick={() => p.onSpawn(1)}>P1 SPAWN</button>
           <button type="button" style={btn("#2a44a8", { minHeight: 96, fontSize: 18 })} onClick={() => p.onSpawn(2)}>P2 SPAWN</button>
@@ -72,7 +74,6 @@ export function PortraitShell(p: PortraitProps) {
           <button type="button" style={btn("#222244")} onClick={p.onPause}>{p.state.paused ? "RESUME" : "PAUSE"}</button>
           <button type="button" style={btn("#222244", { gridColumn: "1 / -1" })} onClick={() => p.onScreen("menu")}>MAIN MENU</button>
         </div>
-        <div style={{ fontSize: 12, color: "#a89090" }}>Turn sideways for a bigger arena.</div>
       </div>
     );
   }
@@ -116,6 +117,8 @@ export function PortraitShell(p: PortraitProps) {
       <div style={{ ...grid, position: "sticky", bottom: 0, zIndex: 2 }}>
         <button type="button" style={btn("#6a35c8", { minHeight: 56, fontSize: 17 })} onClick={() => p.onStart(false)}>START GAME</button>
         <button type="button" style={btn("#2f2458", { minHeight: 56 })} onClick={() => p.onStart(true)}>XL MODE</button>
+      </div>
+      <div style={grid}>
         <button type="button" style={btn("#6b1f3a", { minHeight: 56, gridColumn: "1 / -1" })} onClick={() => window.dispatchEvent(new Event("ks2:swarm"))}>XXL SWARM</button>
         <button type="button" style={btn("#2a1f05", { gridColumn: "1 / -1", color: "#ffd700" })} onClick={() => window.dispatchEvent(new Event("ks2:rules"))}>MODE RULES</button>
       </div>

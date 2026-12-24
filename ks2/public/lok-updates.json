@@ -6,6 +6,23 @@
   "studio": "GSIX",
   "updates": [
     {
+      "number": 10,
+      "version": "3.0.0",
+      "date": "2026-12-23",
+      "publishedAt": "2026-12-24T01:00:00Z",
+      "kind": "expansion",
+      "categoryLabel": "EXPANSION",
+      "categoryColor": "#a678ff",
+      "title": "Your own games, and a better fit on phones",
+      "body": [
+        "My Games: pick a mode, field, arena, weapons and speed, keep your rule switches with it, name it and play it again.",
+        "Upright phones get a close-up of the busiest fight under the arena, and you can tap it.",
+        "Sideways phones put the buttons beside the arena instead of over the fight.",
+        "XL armies march in, and each spawn press brings five in Timer, Score and Unlimited.",
+        "Fixed: rule markers now stay on their fighters when the camera moves, and the pause screen no longer shows behind upgrade picks."
+      ]
+    },
+    {
       "number": 9,
       "version": "2.9.0",
       "date": "2026-12-23",

@@ -24,7 +24,9 @@ import { openClassic } from "../game/edition";
 import { UpdateTree } from "../modern/UpdateTree";
 import { play, unlockAudio } from "../modern/audio";
 import { RulesRun, drawThings, drawRuleHud, type Host as RulesHost } from "../modern/rulesRun";
-import { isOn, scoreTarget, type ModeKey } from "../modern/rules";
+import { isOn, scoreTarget, active, loadRules, type ModeKey, type CustomGame } from "../modern/rules";
+import ActionCam from "../modern/ActionCam";
+import SideRails from "../modern/SideRails";
 import RulesPanel from "../modern/RulesPanel";
 import Swarm from "../modern/Swarm";
 import { announce, drawOverWorld, drawScreen, drawUnder, gravitySign, onImpact, onKnockout, resetFx, stepFx } from "../modern/fx";
@@ -158,6 +160,9 @@ export default function KineticSouls() {
   const [purchasedTitles, setPurchasedTitles] = useState<string[]>(["default"]);
   const [selectedTitle, setSelectedTitle] = useState<string>("default");
   const [isPortrait, setIsPortrait] = useState(false);
+  const [shortWide, setShortWide] = useState(false);
+  const [showTools, setShowTools] = useState(false);
+  const restoreRef = useRef<(() => void) | null>(null);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [showSkins, setShowSkins] = useState(false);
   const [bestiaryScroll] = useState(0);
@@ -229,6 +234,7 @@ export default function KineticSouls() {
   useEffect(() => {
     const checkOrientation = () => {
       setIsPortrait(window.innerHeight > window.innerWidth && window.innerWidth < 768);
+      setShortWide(window.innerWidth > window.innerHeight && window.innerHeight <= 500);
     };
     window.addEventListener("resize", checkOrientation);
     checkOrientation();
@@ -809,6 +815,9 @@ export default function KineticSouls() {
       dataRef.chars.current.push(c);
     };
     const squad = ["standard", "tank", "assassin", "ninja"] as KineticType[];
+    if (active("muster", st.mode, !!st.xxlMode)) {
+      for (let i = 0; i < 24; i++) { add(1, squad[i % 4], p1SkinRef.current); add(2, squad[(i + 1) % 4], p2SkinRef.current); }
+    }
     if (st.mode === "infection") {
       for (let i = 0; i < 14; i++) add(1, birthTypeRef.current, p1SkinRef.current);
       for (let i = 0; i < 2; i++) add(2, "zombie", p2SkinRef.current);
@@ -827,7 +836,7 @@ export default function KineticSouls() {
     screenRef.current = "game";
   }, [refs, dataRef, timeRef, getDynamicSpawn]);
 
-  const spawnP1 = useCallback(() => {
+  const spawnOne1 = useCallback(() => {
     const st = stateRef.current;
     if (onlineRef.current?.guest) { onlineRef.current.spawn(); return; }
     if (st.paused) return;
@@ -850,7 +859,7 @@ export default function KineticSouls() {
     setTick(t => t + 1);
     }, [dataRef.chars, getDynamicSpawn]);
 
-  const spawnP2 = useCallback(() => {
+  const spawnOne2 = useCallback(() => {
     const st = stateRef.current;
     if (onlineRef.current?.guest) { onlineRef.current.spawn(); return; }
     // Online, team 2 belongs to the other player.
@@ -880,6 +889,15 @@ export default function KineticSouls() {
     dataRef.chars.current.push(c);
     setTick(t => t + 1);
   }, [dataRef.chars, getDynamicSpawn]);
+
+  /** XL muster: one press brings five, while the device has room. */
+  const burst = useCallback((one: () => void) => {
+    const st = stateRef.current;
+    const n = !onlineRef.current?.guest && active("muster", st.mode, !!st.xxlMode) ? 5 : 1;
+    for (let i = 0; i < n; i++) { if (i && rulesRef.current.full(st, dataRef.chars.current)) break; one(); }
+  }, [dataRef.chars]);
+  const spawnP1 = useCallback(() => burst(spawnOne1), [burst, spawnOne1]);
+  const spawnP2 = useCallback(() => burst(spawnOne2), [burst, spawnOne2]);
 
   /**
    * Main Game Engine Loop
@@ -2175,6 +2193,8 @@ export default function KineticSouls() {
         }
       }
 
+        if (screen === "menu" && restoreRef.current) { restoreRef.current(); restoreRef.current = null; }
+
         // ─── RENDER PASS ─────────────────────────────────────────────────────
         const theme = state.theme;
         const ts = timestamp;
@@ -2325,7 +2345,15 @@ export default function KineticSouls() {
         camRef.current.y += (targetY - camRef.current.y) * camSpeed;
         camRef.current.zoom += (targetZoom - camRef.current.zoom) * (camSpeed * 0.75); // Slightly slower zoom vs pan
 
-          if (screen === "game") drawUnder(ctx, state, dataRef.chars.current, dataRef.ghosts.current, timestamp);
+          // Rule markers and effects live in the world, so they follow the camera like the fighters do.
+          const inWorld = (draw: () => void) => {
+            const cam = camRef.current;
+            ctx.save();
+            ctx.translate(ARENA_W / 2, SCOREBOARD_H + ARENA_H / 2); ctx.scale(cam.zoom, cam.zoom); ctx.translate(-cam.x, -cam.y);
+            draw();
+            ctx.restore();
+          };
+          if (screen === "game") inWorld(() => drawUnder(ctx, state, dataRef.chars.current, dataRef.ghosts.current, timestamp));
           if (screen === "game" || (screen === "menu" && state.menuSimulator)) drawWorld(ctx, state, {
             chars: dataRef.chars.current,
             parts: dataRef.parts.current,
@@ -2337,7 +2365,7 @@ export default function KineticSouls() {
             sabres: dataRef.sabres.current,
             portals: dataRef.portals.current
           }, timestamp, mouseRef.current, godActionRef.current, camRef.current);
-          if (screen === "game") { drawThings(ctx, state, timestamp); drawOverWorld(ctx); }
+          if (screen === "game") inWorld(() => { drawThings(ctx, state, timestamp); drawOverWorld(ctx); });
 
          // ─── GOD ACTION PREVIEW SYSTEM ─────────────────────────────────────
          // Renders real-time visual feedback while dragging God Action tools:
@@ -2581,7 +2609,7 @@ export default function KineticSouls() {
             ctx.restore();
           }
 
-          if (state.paused) {
+          if (state.paused && !cardsRef.current) {
             const W = ARENA_W, H = ARENA_H;
             ctx.fillStyle = theme === "gameboy" ? "rgba(139,172,15,0.8)" : "rgba(0,0,0,0.8)";
             ctx.fillRect(0, SCOREBOARD_H, W, H);
@@ -2967,6 +2995,39 @@ export default function KineticSouls() {
   };
   const arenaBottom = 8 + Math.ceil((window.innerWidth * (ARENA_H + SCOREBOARD_H)) / ARENA_W);
 
+  const worldTap = (x: number, y: number) => {
+    if (onlineRef.current?.guest) return;
+    const cam = camRef.current;
+    rulesRef.current.tap(rulesHostRef.current(), cam.x + (x - ARENA_W / 2) / cam.zoom, cam.y + (y - SCOREBOARD_H - ARENA_H / 2) / cam.zoom);
+  };
+  const railsOn = shortWide && screenRef.current === "game" && !showLiveMenu;
+  const cashOut = () => { lokCoinsRef.current += stateRef.current.p1Score; endGame(); setTick((t) => t + 1); };
+  const canCashOut = screenRef.current === "game" && stateRef.current.mode === "unlimited" && isOn("cashOut") && !net.peer;
+  const togglePause = () => { if (!cardsRef.current) stateRef.current.paused = !stateRef.current.paused; setTick((t) => t + 1); };
+  const toggleAuto = () => { stateRef.current.p1Auto = !stateRef.current.p1Auto; setTick((t) => t + 1); };
+
+  /** Start a saved game, and put the menu's own settings back afterwards. */
+  const playCustom = (g: CustomGame) => {
+    const before = { mode: refs.mode.current, opp: refs.opp.current, mod: refs.mod.current, env: refs.env.current, wep: refs.wep.current, speed: refs.fSpeed.current };
+    loadRules(g);
+    const apply = (s: Record<keyof Omit<typeof before, "speed">, string> & { speed: number }) => {
+      const st = stateRef.current;
+      refs.mode.current = st.mode = s.mode as typeof st.mode;
+      refs.opp.current = st.opponent = s.opp as typeof st.opponent;
+      refs.mod.current = st.modifier = s.mod as typeof st.modifier;
+      refs.env.current = st.environment = s.env as typeof st.environment;
+      refs.wep.current = st.weaponStyle = s.wep as typeof st.weaponStyle;
+      refs.fSpeed.current = st.fighterSpeed = s.speed;
+    };
+    apply(g);
+    setShowRules(false);
+    stateRef.current.xxlMode = g.xl;
+    xxlFromButtonRef.current = true;
+    startGame(g.xl);
+    restoreRef.current = () => apply(before);
+    setTick((t) => t + 1);
+  };
+
   if (CARD) return <canvas ref={canvasRef} width={ARENA_W} height={ARENA_H + SCOREBOARD_H} aria-hidden="true" style={{ display: "block", width: "100vw", height: "100vh", objectFit: "cover", background: "#080b12", pointerEvents: "none" }} />;
 
   return (
@@ -3187,12 +3248,26 @@ export default function KineticSouls() {
         <button onClick={() => setShowRules(true)} style={{ position: "fixed", right: 10, bottom: 56, zIndex: 950, minHeight: 40, padding: "8px 14px", border: "1px solid #ffd700", borderRadius: 10, background: "#2a1f05", color: "#ffd700", font: "bold 13px monospace", cursor: "pointer" }}>MODE RULES</button>
       )}
       {showSwarm && <Swarm onClose={() => setShowSwarm(false)} />}
-      {showRules && <RulesPanel start={(stateRef.current.xxlMode ? "xxl" : refs.mode.current) as ModeKey} onClose={() => setShowRules(false)} onChange={() => setTick((t) => t + 1)} />}
-      {screenRef.current === "game" && stateRef.current.mode === "unlimited" && isOn("cashOut") && !net.peer && (
-        <button onClick={() => { lokCoinsRef.current += stateRef.current.p1Score; endGame(); setTick((t) => t + 1); }} style={{ position: "fixed", left: 10, bottom: 10, zIndex: 950, minHeight: 40, padding: "8px 14px", border: "1px solid #7dffb0", borderRadius: 10, background: "#08261a", color: "#7dffb0", font: "bold 13px monospace", cursor: "pointer" }}>CASH OUT</button>
+      {showRules && <RulesPanel start={(stateRef.current.xxlMode ? "xxl" : refs.mode.current) as ModeKey} onClose={() => setShowRules(false)} onChange={() => setTick((t) => t + 1)}
+        choices={{ mode: modeMap, opp: oppMap, mod: modMap, env: envMap, wep: wepMap }}
+        current={{ mode: stateRef.current.mode, opp: ["host", "join"].includes(stateRef.current.opponent) ? "pvp" : (stateRef.current.opponent as string) === "squad" ? "2v2" : stateRef.current.opponent, xl: !!stateRef.current.xxlMode, mod: refs.mod.current, env: refs.env.current, wep: refs.wep.current, speed: refs.fSpeed.current }}
+        onPlay={playCustom} />}
+      {canCashOut && !railsOn && !isPortrait && (
+        <button onClick={cashOut} style={{ position: "fixed", left: 10, bottom: 10, zIndex: 950, minHeight: 40, padding: "8px 14px", border: "1px solid #7dffb0", borderRadius: 10, background: "#08261a", color: "#7dffb0", font: "bold 13px monospace", cursor: "pointer" }}>CASH OUT</button>
+      )}
+      {railsOn && (
+        <SideRails
+          auto={stateRef.current.p1Auto} paused={stateRef.current.paused} tools={showTools} cashOut={canCashOut}
+          onSpawn={(team) => (team === 1 ? spawnP1() : spawnP2())} onAuto={toggleAuto} onPause={togglePause}
+          onMods={() => setShowLiveMenu(true)} onTools={() => setShowTools((v) => !v)} onMenu={() => goScreen("menu")} onCashOut={cashOut}
+        />
       )}
       {isPortrait && (
         <PortraitShell
+          closeUp={<>
+            <ActionCam source={canvasRef} chars={() => dataRef.chars.current} cam={() => camRef.current} onTap={worldTap} />
+            {canCashOut && <button type="button" onClick={cashOut} style={{ flex: "none", minHeight: 40, width: "100%", maxWidth: 420, border: "1px solid #7dffb0", borderRadius: 8, background: "#0c3320", color: "#7dffb0", font: "bold 13px monospace" }}>CASH OUT</button>}
+          </>}
           screen={screenRef.current}
           state={stateRef.current}
           mode={stateRef.current.mode}
@@ -3214,7 +3289,7 @@ export default function KineticSouls() {
       )}
 
       {/* Sleek Mobile & App HUD */}
-      <div style={{ position: "absolute", top: screenRef.current === "game" ? 68 : 12, right: 12, display: !isPortrait && (screenRef.current === "menu" || screenRef.current === "game") ? "flex" : "none", gap: "10px", zIndex: 100 }}>
+      <div style={{ position: "absolute", top: screenRef.current === "game" ? 68 : 12, right: 12, display: !isPortrait && !(shortWide && screenRef.current === "game") && (screenRef.current === "menu" || screenRef.current === "game") ? "flex" : "none", gap: "10px", zIndex: 100 }}>
         {deferredPrompt && (
           <button 
             onClick={async () => {
@@ -3548,6 +3623,7 @@ export default function KineticSouls() {
           cursor: stateRef.current.handOfGod ? "crosshair" : "default",
           touchAction: "none",
           ...(isPortrait ? { width: "100vw", height: "auto" } : {}),
+          ...(railsOn ? { width: "min(calc(100vw - 208px), calc(100vh * 900 / 620))", height: "auto" } : {}),
         }}
       />
 
@@ -3683,11 +3759,12 @@ export default function KineticSouls() {
         </div>
       )}
 
-      {showMobileUI && !isPortrait && screenRef.current === "game" && (
+      {showMobileUI && !isPortrait && screenRef.current === "game" && (!shortWide || showTools) && (!cards) && (
         <div className="ks-touch" style={{ position: "absolute", bottom: 10, display: "flex", flexDirection: "column", gap: 12, width: "100%", padding: "0 20px", boxSizing: "border-box", zIndex: 100, pointerEvents: "none" }}>
           
           <style>{"@media (max-height:500px){.ks-touch{flex-direction:row!important;flex-wrap:wrap;justify-content:center;gap:6px!important}.ks-touch>div{display:contents!important}.ks-touch button{flex:0 0 auto!important;padding:8px 12px!important;font-size:11px!important;opacity:.85}}"}</style>
           {/* NEW: Horizontal Quick Access Dock within Mobile UI */}
+          {shortWide && <style>{".ks-touch [aria-label^=Spawn],.ks-touch [aria-label^=Pause],.ks-touch [aria-label^=Resume],.ks-touch [aria-label='Toggle live game modifiers']{display:none!important}"}</style>}
           <div style={{ display: "flex", gap: 12, justifyContent: "space-between", width: "100%", pointerEvents: "auto" }}>
             <button
               onClick={() => setShowMediaPlayer(v => !v)}
@@ -3799,7 +3876,7 @@ export default function KineticSouls() {
       )}
       
       {/* FEATURE: Persistent Version Text */}
-      {screenRef.current === "game" && stateRef.current.showVersionText && (
+      {screenRef.current === "game" && stateRef.current.showVersionText && !shortWide && !isPortrait && (
         <div style={{
           position: "absolute",
           bottom: "10px",
@@ -3809,7 +3886,7 @@ export default function KineticSouls() {
           fontFamily: "monospace",
           fontSize: "10px",
           pointerEvents: "none"
-        }}>Alpha Test Build v2.8 - Sandbox</div>
+        }}>Alpha Test Build v3.0 - Sandbox</div>
       )}
 
       {/* Dev Mode Unlock Input */}

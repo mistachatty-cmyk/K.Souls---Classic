@@ -273,7 +273,8 @@ export class RulesRun {
   }
 
   private boulder(h: Host) {
-    this.things.push({ k: "boulder", x: -40, y: rand(TOP + 90, TOP + ARENA_H - 90), r: 38, t: 9000, vx: 0.22 });
+    const wide = this.xl ? ARENA_W : 0; // the XL field reaches further left
+    this.things.push({ k: "boulder", x: -40 - wide, y: rand(TOP + 90, TOP + ARENA_H - 90), r: 38, t: this.xl ? 15000 : 9000, vx: 0.22 });
     h.say("BOULDER");
   }
 
@@ -361,7 +362,7 @@ export class RulesRun {
       for (const b of live) if (b.team !== a.team && Math.abs(a.x - b.x) < 320 && Math.abs(a.y - b.y) < 220) n++;
       if (n > most) { most = n; best = a; }
     }
-    return best ? { x: best.x, y: best.y, zoom: Math.max(0.75, 1.5 / Math.sqrt(m)) } : null;
+    return best ? { x: best.x, y: best.y, zoom: Math.max(0.5, 1.5 / m) } : null;
   }
 
   /** Called once when the match ends. Returns an extra line for the results screen. */

@@ -1,9 +1,10 @@
 /** The sandbox list: every mode upgrade with its own switch. */
 import { useState } from "react";
-import { MODE_NAMES, RULES, isOn, setOn, prefs, setTarget, PORTABLE, mixOn, setMix, setUseMix, type ModeKey } from "./rules";
+import { MODE_NAMES, RULES, isOn, setOn, prefs, setTarget, PORTABLE, mixOn, setMix, setUseMix, type ModeKey, type CustomGame } from "./rules";
+import MyGames, { type GameChoices, type Setup } from "./MyGames";
 
-export default function RulesPanel({ start, onClose, onChange }: { start: ModeKey; onClose(): void; onChange(): void }) {
-  const [mode, setMode] = useState<ModeKey | "mix">(start);
+export default function RulesPanel({ start, choices, current, onPlay, onClose, onChange }: { start: ModeKey; choices: GameChoices; current: Setup; onPlay(game: CustomGame): void; onClose(): void; onChange(): void }) {
+  const [mode, setMode] = useState<ModeKey | "mix" | "games">(start);
   const [, bump] = useState(0);
   const changed = () => { bump((n) => n + 1); onChange(); };
   const chip = (active: boolean) => ({ border: "1px solid #7a5fd0", borderRadius: 8, padding: "10px 12px", minHeight: 40, font: "bold 13px monospace", color: "#fff", background: active ? "#5b36b8" : "#1d1a33", cursor: "pointer" });
@@ -17,7 +18,9 @@ export default function RulesPanel({ start, onClose, onChange }: { start: ModeKe
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, margin: "12px 0" }}>
           {(Object.keys(MODE_NAMES) as ModeKey[]).map((k) => <button key={k} style={chip(k === mode)} aria-pressed={k === mode} onClick={() => setMode(k)}>{MODE_NAMES[k]}</button>)}
           <button style={chip(mode === "mix")} aria-pressed={mode === "mix"} onClick={() => setMode("mix")}>MY MIX</button>
+          <button style={chip(mode === "games")} aria-pressed={mode === "games"} onClick={() => setMode("games")}>MY GAMES</button>
         </div>
+        {mode === "games" && <MyGames choices={choices} current={current} onPlay={onPlay} />}
         {mode === "mix" && (
           <>
             <label style={{ display: "flex", gap: 12, alignItems: "center", border: "1px solid #ffd700", borderRadius: 10, padding: 12, marginBottom: 10 }}>

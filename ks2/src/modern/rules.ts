@@ -37,6 +37,7 @@ export const RULES: Rule[] = [
   r("boss_rush", "intro", "Boss entrance", "Each boss arrives with a name card."),
   r("boss_rush", "trophy", "Boss trophies", "Each boss leaves a trophy you keep."),
   r("boss_rush", "weekly", "Weekly boss", "The final boss changes every week."),
+  r("xxl", "muster", "Muster", "Both sides march in with an army, and each spawn press brings five. Timer, Score and Unlimited."),
   r("xxl", "jump", "Minimap jump", "Tap the minimap to look there."),
   r("xxl", "capture", "Capture points", "Held points send reinforcements."),
   r("xxl", "generals", "Generals", "Fell the enemy general for 10 points."),
@@ -47,7 +48,8 @@ export const RULES: Rule[] = [
 const KEY = "kinetic-souls-2.rules.v1";
 /** Upgrades that make sense in any mode, for mixing your own. */
 export const PORTABLE = ["finalRush", "boulder", "comeback", "bounty", "milestones", "walls", "events", "watch", "meow", "safeZone", "cure", "glitch", "alarm", "capture", "generals"];
-interface Saved { flips: Record<string, boolean>; target: number; useMix?: boolean; mix?: Record<string, boolean> }
+export interface CustomGame { name: string; mode: string; opp: string; xl: boolean; mod: string; env: string; wep: string; speed: number; flips?: Record<string, boolean>; useMix?: boolean; mix?: Record<string, boolean>; target?: number }
+interface Saved { flips: Record<string, boolean>; target: number; useMix?: boolean; mix?: Record<string, boolean>; games?: CustomGame[] }
 let cache: Saved | null = null;
 export function prefs(): Saved {
   if (cache) return cache;
@@ -66,9 +68,24 @@ export const scoreTarget = () => (isOn("pickTarget") ? prefs().target : 10);
 export const mixOn = (id: string) => !!prefs().mix?.[id];
 export function setMix(id: string, on: boolean) { const p = prefs(); p.mix = { ...p.mix, [id]: on }; save(); }
 export function setUseMix(on: boolean) { prefs().useMix = on; save(); }
+export const games = () => prefs().games ?? [];
+/** Keeps the current rule switches with the game. Saving under the same name replaces it. */
+export function saveGame(g: CustomGame) {
+  const p = prefs();
+  p.games = [...games().filter((x) => x.name !== g.name), { ...g, flips: { ...p.flips }, mix: { ...p.mix }, useMix: p.useMix, target: p.target }];
+  save();
+}
+export function deleteGame(name: string) { prefs().games = games().filter((x) => x.name !== name); save(); }
+export function loadRules(g: CustomGame) {
+  const p = prefs();
+  p.flips = { ...g.flips }; p.mix = { ...g.mix }; p.useMix = g.useMix; p.target = g.target ?? 10;
+  save();
+}
 /** Is this upgrade running in the match being played? */
 export function active(id: string, mode: string, xl: boolean): boolean {
   if (prefs().useMix && PORTABLE.includes(id) && mixOn(id)) return true;
+  // Horde, Infection and Boss Rush set their own armies and lose on losses, so no muster there.
+  if (id === "muster" && ["horde", "infection", "boss_rush"].includes(mode)) return false;
   const home = RULES.find((x) => x.id === id)?.mode;
   return (home === mode || (home === "xxl" && xl)) && isOn(id);
 }
