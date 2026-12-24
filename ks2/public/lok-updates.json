@@ -6,6 +6,20 @@
   "studio": "GSIX",
   "updates": [
     {
+      "number": 11,
+      "version": "3.0.1",
+      "date": "2026-12-23",
+      "publishedAt": "2026-12-23T20:45:00Z",
+      "kind": "update",
+      "categoryLabel": "UPDATE",
+      "categoryColor": "#38bdf8",
+      "title": "Online fighters show up",
+      "body": [
+        "The player who joins an online match now sees the fighters, not only their health bars.",
+        "How to play now explains the phone buttons."
+      ]
+    },
+    {
       "number": 10,
       "version": "3.0.0",
       "date": "2026-12-23",

@@ -1,5 +1,6 @@
 /** Host Game / Join Game. The host runs the match; the guest sends spawns and draws what the host sends. */
 import type { Character, Projectile, GameState } from "../game/types";
+import { BASE_PARTS } from "../game/constants";
 import { openLink, type Link, type NetMessage } from "./net";
 
 export type Role = "off" | "host" | "guest";
@@ -23,6 +24,11 @@ const slim = (c: Character) => {
   for (const k of FIELDS) { const v = c[k]; out[k] = typeof v === "number" ? Math.round(v * 100) / 100 : v; }
   return out;
 };
+
+/** Bodies never change shape after spawning, so they are rebuilt here instead of being sent. */
+export function rebuildBodies(chars: Character[]) {
+  for (const c of chars) c.parts = BASE_PARTS.map((p) => ({ ...p, ox: p.ox * c.scale, oy: p.oy * c.scale, r: p.r * c.scale }));
+}
 
 export function packSnapshot(state: GameState, chars: Character[], projs: Projectile[]): NetMessage {
   const shared: Record<string, unknown> = {};
@@ -89,7 +95,7 @@ export class Online {
     if (!this.them || from !== this.them) return;
     this.lastHeard = Date.now();
     if (role === "host" && m.t === "spawn") this.hooks.remoteSpawn();
-    else if (role === "guest" && m.t === "snap") this.hooks.applySnapshot(m as unknown as Snapshot);
+    else if (role === "guest" && m.t === "snap") { const snap = m as unknown as Snapshot; rebuildBodies(snap.chars); this.hooks.applySnapshot(snap); }
     else if (role === "guest" && m.t === "lobby") { this.set({ note: "The host is in the menu." }); this.hooks.peerLeft(); }
     else if (m.t === "bye") { this.them = ""; this.set({ peer: false, note: "The other player left." }); this.hooks.peerLeft(); }
   }

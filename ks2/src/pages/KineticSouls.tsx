@@ -3072,7 +3072,7 @@ export default function KineticSouls() {
             <ol style={{ margin: 0, paddingLeft: 22, color: "#d4d0e5", lineHeight: 1.7, fontSize: 14 }}>
               <li>Choose a timer or score match, then press Start Game.</li>
               <li>Press <strong>A</strong> to spawn Player 1 and <strong>L</strong> to spawn Player 2. Fighters battle automatically; spawn more to build each side.</li>
-              <li>Press <strong>Esc</strong> to pause or resume. On touch screens, open <strong>Mobile UI</strong> for spawn and pause controls.</li>
+              <li>Press <strong>Esc</strong> to pause or resume. On phones, use the <strong>P1 SPAWN</strong>, <strong>P2 SPAWN</strong> and <strong>PAUSE</strong> buttons on screen.</li>
               <li>Open Settings to pick a fighter look. <strong>Block</strong> is the default; your choice applies to every fighter.</li>
             </ol>
             <div style={{ display: "flex", gap: 10, marginTop: 22, justifyContent: "flex-end", flexWrap: "wrap" }}>
