@@ -13,5 +13,5 @@
   "git": {
     "deploymentEnabled": false
   },
-  "ignoreCommand": "exit 0"
+  "ignoreCommand": "exit 1"
 }
