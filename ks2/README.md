@@ -14,6 +14,14 @@ npm run build      # -> dist/
 ```
 Vercel: project `ksouls2`, **Root Directory = `ks2`** (uses `ks2/vercel.json`). No env vars required.
 
+## Builds in this folder
+`index.html` + `src/` is the current build. `classic.html` + `original/` and `v3.html` + `v3/` (3.0, the last build before
+full screen) are frozen: do not edit them. All are reached from CLASSIC BUILDS on the menu (`src/modern/OlderBuilds.tsx`).
+
+## Screen size
+`ARENA_W`, `ARENA_H` and `VIEW_K` in `src/game/constants.ts` change with the screen. Read them when you use them; never copy
+them into a module-level constant. `src/modern/screenFit.ts` picks the shape. Online, the host's arena wins.
+
 ## Layout
 `src/pages/KineticSouls.tsx` (React shell, game loop) · `src/render/` (DrawUI, DrawEntities, DrawWorld) ·
 `src/systems/` (Input, Behaviors, Spawner, Particles) · `src/game/` (types, constants, utils) · `src/core/`.

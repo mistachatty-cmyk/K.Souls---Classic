@@ -1,6 +1,6 @@
 import { menuButtons } from "../modern/menuLayout";
 import { drawRedArena, drawStackedTitle } from "../modern/redArena";
-﻿import { ARENA_W, ARENA_H, SCOREBOARD_H, GRID_CELL_SIZE, BASE_PARTS } from "../game/constants";
+﻿import { VIEW_K, ARENA_W, ARENA_H, SCOREBOARD_H, GRID_CELL_SIZE, BASE_PARTS } from "../game/constants";
 import type { GameState, ThemeMode, GameMode, OpponentMode, LokModifier, CameraMode, WeaponStyle, Environment, ViewMode, WeaponType, KineticType, SkinType, Character, KineticModelStyle } from "../game/types";
 import { drawWeapon, renderChar } from "./DrawEntities";
 
@@ -1487,7 +1487,7 @@ export function drawSettingsMenu(
       }
 
       if (hover && item.desc) {
-        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.font = "11px monospace";
+        ctx.save(); ctx.setTransform(VIEW_K, 0, 0, VIEW_K, 0, 0); ctx.font = "11px monospace";
         const tw = Math.min(ctx.measureText(item.desc).width + 24, 380);
         const tx = Math.min(W - tw - 10, Math.max(10, mouse.x - tw / 2));
         const ty2 = Math.min(H - 34, Math.max(SCROLL_TOP + 10, mouse.y + 16));

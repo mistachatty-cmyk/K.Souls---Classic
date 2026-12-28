@@ -1,9 +1,9 @@
 import { 
   ARENA_W, ARENA_H, CHAR_RADIUS, BOT_MIN_INTERVAL, 
-  BOT_MAX_INTERVAL, SCOREBOARD_H, GRID_CELL_SIZE 
+  BOT_MAX_INTERVAL, SCOREBOARD_H, GRID_CELL_SIZE, BASE_PARTS, VIEW_K, setArena, setViewK 
 } from "../game/constants";
 import { 
-  useRef, useState, useEffect, useMemo, useCallback 
+  useRef, useState, useEffect, useLayoutEffect, useMemo, useCallback 
 } from "react";
 import type { 
   GameMode, OpponentMode, ThemeMode, LokModifier, 
@@ -20,12 +20,13 @@ import { pushParticle, spawnExplosion } from "../systems/Particles";
 import { getTeamColor, renderChar, drawWeapon } from "../render/DrawEntities";
 import { drawThemeBackground, drawBtn, drawMainMenu, drawLokMenu, drawSettingsMenu, drawGameOver, drawBestiary, KINETIC_MODEL_OPTIONS, SETTINGS_DATA } from "../render/DrawUI";
 import { drawWorld } from "../render/DrawWorld";
-import { openClassic } from "../game/edition";
+import OlderBuilds from "../modern/OlderBuilds";
+import { fitScreen, mover, STANDARD } from "../modern/screenFit";
+import { StatusBar, useScreenMode } from "../modern/StatusBar";
 import { UpdateTree } from "../modern/UpdateTree";
 import { play, unlockAudio } from "../modern/audio";
 import { RulesRun, drawThings, drawRuleHud, type Host as RulesHost } from "../modern/rulesRun";
 import { isOn, scoreTarget, active, loadRules, type ModeKey, type CustomGame } from "../modern/rules";
-import ActionCam from "../modern/ActionCam";
 import SideRails from "../modern/SideRails";
 import RulesPanel from "../modern/RulesPanel";
 import Swarm from "../modern/Swarm";
@@ -115,6 +116,13 @@ const SETTING_KEYS: string[] = SETTINGS_DATA.flatMap((g) => g.items.map((i) => i
 
 export default function KineticSouls() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const hostArenaRef = useRef<{ w: number; h: number } | null>(null);
+  const qualityRef = useRef({ level: 1, slow: 0 });
+  const screenMode = useScreenMode();
+  const [showOlder, setShowOlder] = useState(false);
+  const [showFullHelp, setShowFullHelp] = useState(false);
+  const goFull = screenMode.offer === "button" ? screenMode.enter : screenMode.offer ? () => setShowFullHelp(true) : undefined;
 
   const bgImageRef = useRef<HTMLImageElement | null>(null);
   const bgPatternRef = useRef<CanvasPattern | null>(null);
@@ -161,6 +169,9 @@ export default function KineticSouls() {
   const [selectedTitle, setSelectedTitle] = useState<string>("default");
   const [isPortrait, setIsPortrait] = useState(false);
   const [shortWide, setShortWide] = useState(false);
+  /** Screen points per arena unit on wide screens: 1 is a small laptop, about 1.7 a TV. */
+  const [unit, setUnit] = useState(1);
+  const uiZoom = Math.max(1, Math.min(2.5, unit * 0.8));
   const [showTools, setShowTools] = useState(false);
   const restoreRef = useRef<(() => void) | null>(null);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
@@ -233,8 +244,10 @@ export default function KineticSouls() {
 
   useEffect(() => {
     const checkOrientation = () => {
-      setIsPortrait(window.innerHeight > window.innerWidth && window.innerWidth < 768);
-      setShortWide(window.innerWidth > window.innerHeight && window.innerHeight <= 500);
+      const touch = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+      setUnit(Math.min(window.innerHeight / STANDARD.h, window.innerWidth / STANDARD.w));
+      setIsPortrait(window.innerHeight > window.innerWidth && (window.innerWidth < 768 || touch));
+      setShortWide(window.innerWidth > window.innerHeight && (window.innerHeight <= 500 || touch));
     };
     window.addEventListener("resize", checkOrientation);
     checkOrientation();
@@ -545,6 +558,41 @@ export default function KineticSouls() {
     botNext: refBotNext, p1Timer: refP1Timer, bountyTimer: refBountyTimer
   }), []);
 
+  /** Match the arena and the canvas to the space on screen. Runs on every resize, turn and full screen change. */
+  const applyFit = useCallback(() => {
+    const canvas = canvasRef.current, stage = stageRef.current;
+    if (!canvas || !stage || stage.clientWidth < 2 || stage.clientHeight < 2) return;
+    const online = onlineRef.current;
+    // An online host's arena wins on the challenger's screen, and older builds only know the standard one.
+    const fixed = online?.guest ? hostArenaRef.current ?? undefined : online?.hosting && !online.peerFits ? STANDARD : undefined;
+    const fit = fitScreen(stage.clientWidth, stage.clientHeight, window.devicePixelRatio || 1, qualityRef.current.level, fixed);
+    const old = { w: ARENA_W, h: ARENA_H + SCOREBOARD_H };
+    if (old.w !== fit.w || old.h !== fit.h) {
+      const move = mover(old, fit);
+      setArena(fit.w, fit.h - SCOREBOARD_H);
+      if (!online?.guest) {
+        for (const list of [refChars, refParts, refGhosts, refTexts, refBombs, refProjs, refEssences, refSabres, refPortals]) for (const p of list.current as { x: number; y: number }[]) move.point(p);
+        for (const t of rulesRef.current.things) move.point(t);
+        for (const b of ((stateRef.current as any).barriers ?? [])) { b.x1 = move.x(b.x1); b.x2 = move.x(b.x2); b.y1 = move.y(b.y1); b.y2 = move.y(b.y2); }
+      }
+      move.point(camRef.current);
+    }
+    setViewK(fit.k);
+    const w = Math.round(fit.w * fit.k), h = Math.round(fit.h * fit.k);
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+    canvas.style.width = `${fit.cssW}px`;
+    canvas.style.height = `${fit.cssH}px`;
+  }, []);
+  useLayoutEffect(() => {
+    if (CARD || !stageRef.current) return;
+    applyFit();
+    const watch = new ResizeObserver(applyFit);
+    watch.observe(stageRef.current);
+    window.addEventListener("resize", applyFit); // also fires when the window moves to a screen with another pixel density
+    return () => { watch.disconnect(); window.removeEventListener("resize", applyFit); };
+  }, [applyFit]);
+
   const p1SkinRef = useRef<SkinType>("default");
   const p2SkinRef = useRef<SkinType>("default");
   useEffect(() => { p1SkinRef.current = p1Skin; }, [p1Skin]);
@@ -715,8 +763,11 @@ export default function KineticSouls() {
   /**
    * Initializes and starts a new game based on current configuration refs.
    */
+  const autoFull = screenMode.auto;
   const startGame = useCallback((xxl?: boolean) => {
     if (onlineRef.current?.guest) return; // the host starts online matches
+    autoFull();
+    applyFit(); // an online partner may need the standard arena
     if (refs.opp.current === "host" && refs.mode.current !== "score") refs.mode.current = "timer";
     buffsRef.current = noBuffs();
     picksRef.current = 0;
@@ -910,7 +961,15 @@ export default function KineticSouls() {
       if (!canvas) return;
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
-      const dtRaw = Math.min(timestamp - timeRef.last.current, 50);
+      const gap = timestamp - timeRef.last.current;
+      const dtRaw = Math.min(gap, 50);
+      // A device that cannot keep up at full sharpness steps down a little at a time, never below one pixel per point.
+      const q = qualityRef.current;
+      if (!CARD && gap < 250) {
+        q.slow = gap > 26 ? q.slow + 1 : Math.max(0, q.slow - 2);
+        if (q.slow > 90 && q.level * Math.min(3, window.devicePixelRatio || 1) > 1) { q.level *= 0.8; q.slow = 0; applyFit(); }
+      }
+      ctx.setTransform(VIEW_K, 0, 0, VIEW_K, 0, 0);
       timeRef.last.current = timestamp;
       const screen = screenRef.current;
       const state = stateRef.current;
@@ -941,7 +1000,7 @@ export default function KineticSouls() {
         ctx.fillRect(0, SCOREBOARD_H, ARENA_W, ARENA_H);
         ctx.clearRect(0, 0, ARENA_W, SCOREBOARD_H);
       } else {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.clearRect(0, 0, ARENA_W, ARENA_H + SCOREBOARD_H);
       }
 
       if (screen === "menu") {
@@ -2528,7 +2587,7 @@ export default function KineticSouls() {
 
           if (state.viewMode === "standard" && (state as any).showMinimap !== false) {
             ctx.save();
-            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.setTransform(VIEW_K, 0, 0, VIEW_K, 0, 0);
             const mw = 120, mh = 80;
             let mx = ARENA_W - mw - 10;
             let my = SCOREBOARD_H + ARENA_H - mh - 10;
@@ -2920,21 +2979,27 @@ export default function KineticSouls() {
   spawnP2Ref.current = spawnP2;
   useEffect(() => {
     const online = new Online({
-      status: setNet,
+      status: (s) => { setNet(s); applyFit(); },
       remoteSpawn: () => { remoteSpawnRef.current = true; spawnP2Ref.current(); remoteSpawnRef.current = false; },
       applySnapshot: (m: Snapshot) => {
+        const size = m.arena ?? STANDARD;
+        if (hostArenaRef.current?.w !== size.w || hostArenaRef.current?.h !== size.h) { hostArenaRef.current = { w: size.w, h: size.h }; applyFit(); }
         const st = stateRef.current;
         const before = `${screenRef.current}|${st.p1Score}|${st.p2Score}|${st.paused}`;
         Object.assign(st, m.state);
         if ((m.state.timeLeft as number) < 0) st.timeLeft = Infinity;
         if ((m.state.scoreLimit as number) < 0) st.scoreLimit = Infinity;
         refs.theme.current = st.theme;
+        // The host leaves body parts out to keep messages small; without them only weapons would show.
+        for (const c of m.chars) c.parts = BASE_PARTS.map((p) => ({ ...p, ox: p.ox * c.scale, oy: p.oy * c.scale, r: p.r * c.scale }));
         dataRef.chars.current = m.chars;
         dataRef.projs.current = m.projs;
         screenRef.current = st.over ? "over" : "game";
         if (before !== `${screenRef.current}|${st.p1Score}|${st.p2Score}|${st.paused}`) setTick((t) => t + 1);
       },
       peerLeft: () => {
+        hostArenaRef.current = null;
+        applyFit();
         if (online.guest && screenRef.current !== "menu") { screenRef.current = "menu"; stateRef.current.running = false; }
         setTick((t) => t + 1);
       },
@@ -2993,13 +3058,6 @@ export default function KineticSouls() {
     refMenuScroll.current = 0;
     setTick((t) => t + 1);
   };
-  const arenaBottom = 8 + Math.ceil((window.innerWidth * (ARENA_H + SCOREBOARD_H)) / ARENA_W);
-
-  const worldTap = (x: number, y: number) => {
-    if (onlineRef.current?.guest) return;
-    const cam = camRef.current;
-    rulesRef.current.tap(rulesHostRef.current(), cam.x + (x - ARENA_W / 2) / cam.zoom, cam.y + (y - SCOREBOARD_H - ARENA_H / 2) / cam.zoom);
-  };
   const railsOn = shortWide && screenRef.current === "game" && !showLiveMenu;
   const cashOut = () => { lokCoinsRef.current += stateRef.current.p1Score; endGame(); setTick((t) => t + 1); };
   const canCashOut = screenRef.current === "game" && stateRef.current.mode === "unlimited" && isOn("cashOut") && !net.peer;
@@ -3033,32 +3091,45 @@ export default function KineticSouls() {
   return (
     <div
       style={{
-        width: "100vw",
-        height: "100vh",
+        // --bar is the strip at the top: our own status bar in full screen, or the phone's notch.
+        ["--bar" as string]: screenMode.full ? "max(26px, env(safe-area-inset-top))" : "env(safe-area-inset-top, 0px)",
+        position: "fixed",
+        inset: 0,
         background: "#000",
         display: "flex",
-        alignItems: isPortrait ? "flex-start" : "center",
-        paddingTop: isPortrait ? 8 : 0,
-        justifyContent: "center",
+        flexDirection: isPortrait ? "column" : "row",
+        alignItems: "stretch",
+        paddingTop: "var(--bar)",
+        boxSizing: "border-box",
         overflow: "hidden",
-        position: "relative",
       }}
     >
-      {screenRef.current === "menu" && (
+      {screenMode.full && <StatusBar onExit={screenMode.canExit ? screenMode.exit : undefined} />}
+      {showOlder && <OlderBuilds onClose={() => setShowOlder(false)} />}
+      {showFullHelp && (
+        <div role="dialog" aria-modal="true" aria-label="Full screen" style={{ position: "fixed", inset: 0, zIndex: 1250, display: "grid", placeItems: "center", padding: 16, background: "rgba(0,0,0,0.8)" }}>
+          <section style={{ width: "min(420px, 100%)", boxSizing: "border-box", padding: 20, background: "#10101c", border: "1px solid #8c76d9", color: "#f5f3ff", font: "14px/1.6 monospace" }}>
+            <h2 style={{ margin: "0 0 10px", fontSize: 20 }}>Play full screen</h2>
+            <p style={{ margin: 0, color: "#d4d0e5" }}>This browser keeps its bars on screen. To play without them, open the Share menu, choose Add to Home Screen, then start the game from its new icon.</p>
+            <button type="button" autoFocus onClick={() => setShowFullHelp(false)} style={{ marginTop: 16, minHeight: 44, width: "100%", background: "#5947a4", color: "#fff", border: "1px solid #9a86f0", font: "bold 13px monospace", cursor: "pointer" }}>GOT IT</button>
+          </section>
+        </div>
+      )}
+      {screenRef.current === "menu" && !isPortrait && (
         <button
           type="button"
-                    onClick={openClassic}
-          style={{ position: "absolute", top: 56, left: 12, zIndex: 110, padding: "8px 14px", background: "#5947a4", color: "#fff", border: "1px solid #9a86f0", borderRadius: 4, fontFamily: "monospace", fontWeight: "bold", fontSize: 11, cursor: "pointer" }}
+          onClick={() => setShowOlder(true)}
+          style={{ position: "absolute", zoom: uiZoom, top: "calc(var(--bar) + 56px)", left: "calc(12px + env(safe-area-inset-left))", zIndex: 110, padding: "8px 14px", background: "#5947a4", color: "#fff", border: "1px solid #9a86f0", borderRadius: 4, fontFamily: "monospace", fontWeight: "bold", fontSize: 11, cursor: "pointer" }}
         >
-          SWITCH TO CLASSIC
+          CLASSIC BUILDS
         </button>
       )}
 
-      {screenRef.current === "menu" && (
+      {screenRef.current === "menu" && !isPortrait && (
         <button
           type="button"
           onClick={() => setShowHowToPlay(true)}
-          style={{ position: "absolute", top: 96, left: 12, zIndex: 110, padding: "8px 14px", background: "rgba(12,12,24,0.9)", color: "#fff", border: "1px solid rgba(255,255,255,0.35)", borderRadius: 4, fontFamily: "monospace", fontWeight: "bold", fontSize: 11, cursor: "pointer" }}
+          style={{ position: "absolute", zoom: uiZoom, top: "calc(var(--bar) + 96px)", left: "calc(12px + env(safe-area-inset-left))", zIndex: 110, padding: "8px 14px", background: "rgba(12,12,24,0.9)", color: "#fff", border: "1px solid rgba(255,255,255,0.35)", borderRadius: 4, fontFamily: "monospace", fontWeight: "bold", fontSize: 11, cursor: "pointer" }}
         >
           HOW TO PLAY
         </button>
@@ -3084,7 +3155,7 @@ export default function KineticSouls() {
       )}
 
       {screenRef.current === "over" && refBestReplay.current && (
-        <button type="button" onClick={() => { refReplayPlaybackIdx.current = 0; screenRef.current = "replay" as ScreenState; setTick((t) => t + 1); }} style={{ position: "absolute", top: 12, right: 12, zIndex: 100, padding: "9px 14px", background: "#3a1452", color: "#ff9bff", border: "1px solid #d65bff", borderRadius: 4, font: "bold 12px monospace", cursor: "pointer" }}>
+        <button type="button" onClick={() => { refReplayPlaybackIdx.current = 0; screenRef.current = "replay" as ScreenState; setTick((t) => t + 1); }} style={{ position: "absolute", top: "calc(var(--bar) + 12px)", right: "calc(12px + env(safe-area-inset-right))", zIndex: 100, padding: "9px 14px", background: "#3a1452", color: "#ff9bff", border: "1px solid #d65bff", borderRadius: 4, font: "bold 12px monospace", cursor: "pointer" }}>
           WATCH BEST HIT
         </button>
       )}
@@ -3096,8 +3167,8 @@ export default function KineticSouls() {
         </nav>
       )}
 
-      {screenRef.current === "menu" && (
-        <button type="button" onClick={() => setShowUpdates(true)} style={{ position: "absolute", top: 134, left: 12, zIndex: 100, padding: "8px 14px", background: "#14142a", color: "#c9bcff", border: "1px solid #6f5fc4", borderRadius: 4, font: "bold 11px monospace", cursor: "pointer" }}>
+      {screenRef.current === "menu" && !isPortrait && (
+        <button type="button" onClick={() => setShowUpdates(true)} style={{ position: "absolute", zoom: uiZoom, top: "calc(var(--bar) + 134px)", left: "calc(12px + env(safe-area-inset-left))", zIndex: 100, padding: "8px 14px", background: "#14142a", color: "#c9bcff", border: "1px solid #6f5fc4", borderRadius: 4, font: "bold 11px monospace", cursor: "pointer" }}>
           UPDATES
         </button>
       )}
@@ -3105,7 +3176,7 @@ export default function KineticSouls() {
 
       {/* Main Menu Passport Overlay */}
       {screenRef.current === "menu" && (
-        <div style={{ position: "absolute", top: 12, left: 12, zIndex: 100 }}>
+        <div style={{ position: "absolute", zoom: uiZoom, top: "calc(var(--bar) + 12px)", left: "calc(12px + env(safe-area-inset-left))", zIndex: 100 }}>
           {passport.connected ? (
             <div style={{ padding: "8px 12px", background: "rgba(255, 215, 0, 0.15)", border: "1px solid #ffd700", borderRadius: "4px", color: "#ffd700", fontSize: "12px", fontFamily: "monospace", fontWeight: "bold", backdropFilter: "blur(4px)" }}>
               {passport.username} · {lokCoinsRef.current} LoK Coins
@@ -3245,7 +3316,7 @@ export default function KineticSouls() {
 
       {cards && screenRef.current === "game" && <DraftPanel cards={cards} onPick={pickUpgrade} />}
       {screenRef.current === "menu" && !showRules && !isPortrait && (
-        <button onClick={() => setShowRules(true)} style={{ position: "fixed", right: 10, bottom: 56, zIndex: 950, minHeight: 40, padding: "8px 14px", border: "1px solid #ffd700", borderRadius: 10, background: "#2a1f05", color: "#ffd700", font: "bold 13px monospace", cursor: "pointer" }}>MODE RULES</button>
+        <button onClick={() => setShowRules(true)} style={{ position: "fixed", zoom: uiZoom, right: "calc(10px + env(safe-area-inset-right))", bottom: Math.ceil((48 * unit + 6) / uiZoom), zIndex: 950, minHeight: 40, padding: "8px 14px", border: "1px solid #ffd700", borderRadius: 10, background: "#2a1f05", color: "#ffd700", font: "bold 13px monospace", cursor: "pointer" }}>MODE RULES</button>
       )}
       {showSwarm && <Swarm onClose={() => setShowSwarm(false)} />}
       {showRules && <RulesPanel start={(stateRef.current.xxlMode ? "xxl" : refs.mode.current) as ModeKey} onClose={() => setShowRules(false)} onChange={() => setTick((t) => t + 1)}
@@ -3259,20 +3330,17 @@ export default function KineticSouls() {
         <SideRails
           auto={stateRef.current.p1Auto} paused={stateRef.current.paused} tools={showTools} cashOut={canCashOut}
           onSpawn={(team) => (team === 1 ? spawnP1() : spawnP2())} onAuto={toggleAuto} onPause={togglePause}
-          onMods={() => setShowLiveMenu(true)} onTools={() => setShowTools((v) => !v)} onMenu={() => goScreen("menu")} onCashOut={cashOut}
+          onMods={() => setShowLiveMenu(true)} onTools={() => setShowTools((v) => !v)} onMenu={() => goScreen("menu")} onCashOut={cashOut} onFull={goFull}
         />
       )}
       {isPortrait && (
         <PortraitShell
-          closeUp={<>
-            <ActionCam source={canvasRef} chars={() => dataRef.chars.current} cam={() => camRef.current} onTap={worldTap} />
-            {canCashOut && <button type="button" onClick={cashOut} style={{ flex: "none", minHeight: 40, width: "100%", maxWidth: 420, border: "1px solid #7dffb0", borderRadius: 8, background: "#0c3320", color: "#7dffb0", font: "bold 13px monospace" }}>CASH OUT</button>}
-          </>}
+          onCashOut={canCashOut ? cashOut : undefined}
+          onFull={goFull}
           screen={screenRef.current}
           state={stateRef.current}
           mode={stateRef.current.mode}
           opp={stateRef.current.opponent}
-          arenaBottom={arenaBottom}
           onChoose={(group, id) => {
             updateConfigRef.current(group, group === "opp" && /^\dv1$/.test(id) ? "squad" : id);
             setTick((t) => t + 1);
@@ -3282,14 +3350,14 @@ export default function KineticSouls() {
           onSpawn={(team) => (team === 1 ? spawnP1() : spawnP2())}
           onAuto={() => { stateRef.current.p1Auto = !stateRef.current.p1Auto; setTick((t) => t + 1); }}
           onPause={() => { if (!cardsRef.current) stateRef.current.paused = !stateRef.current.paused; setTick((t) => t + 1); }}
-          onClassic={openClassic}
+          onClassic={() => setShowOlder(true)}
           onUpdates={() => setShowUpdates(true)}
           onHowTo={() => setShowHowToPlay(true)}
         />
       )}
 
       {/* Sleek Mobile & App HUD */}
-      <div style={{ position: "absolute", top: screenRef.current === "game" ? 68 : 12, right: 12, display: !isPortrait && !(shortWide && screenRef.current === "game") && (screenRef.current === "menu" || screenRef.current === "game") ? "flex" : "none", gap: "10px", zIndex: 100 }}>
+      <div style={{ position: "absolute", zoom: uiZoom, flexDirection: shortWide ? "column" : "row", top: screenRef.current === "game" ? `calc(var(--bar) + ${Math.ceil((60 * unit + 8) / uiZoom)}px)` : "calc(var(--bar) + 12px)", right: "calc(12px + env(safe-area-inset-right))", display: !isPortrait && !(shortWide && screenRef.current === "game") && (screenRef.current === "menu" || screenRef.current === "game") ? "flex" : "none", gap: "10px", zIndex: 100 }}>
         {deferredPrompt && (
           <button 
             onClick={async () => {
@@ -3300,6 +3368,11 @@ export default function KineticSouls() {
             style={{ background: "rgba(0, 150, 255, 0.2)", color: "#55aaff", border: "1px solid #55aaff", padding: "8px 16px", fontSize: "12px", fontFamily: "monospace", fontWeight: "bold", borderRadius: "24px", cursor: "pointer", backdropFilter: "blur(4px)", boxShadow: "0 4px 10px rgba(0,0,0,0.5)" }}
           >
             INSTALL APP
+          </button>
+        )}
+        {goFull && (
+          <button type="button" onClick={goFull} style={{ background: "rgba(20, 15, 5, 0.8)", color: "#fff", border: "1px solid rgba(255,255,255,0.4)", padding: "8px 16px", fontSize: "12px", fontFamily: "monospace", fontWeight: "bold", borderRadius: "24px", cursor: "pointer" }}>
+            FULL SCREEN
           </button>
         )}
         <button 
@@ -3330,15 +3403,17 @@ export default function KineticSouls() {
         </button>
       </div>
 
-      {/* TIGHT ARENA WRAPPER: Keeps the LoK menu docked perfectly to the canvas edge */}
+      {/* The live menu docks beside the arena; the arena takes everything that is left. */}
       <div
         style={{
           display: "flex",
           flexDirection: ((stateRef.current as any).lokMenuPosition || "left") === "left" ? "row" : "row-reverse",
           alignItems: "stretch",
-          width: "fit-content",
-          maxWidth: "100vw",
-          maxHeight: "100vh",
+          flex: "1 1 0",
+          order: 1,
+          minWidth: 0,
+          minHeight: 0,
+          margin: isPortrait ? 0 : railsOn ? "0 calc(100px + env(safe-area-inset-right)) 0 calc(100px + env(safe-area-inset-left))" : "0 env(safe-area-inset-right) 0 env(safe-area-inset-left)",
           position: "relative",
         }}
       >
@@ -3532,7 +3607,7 @@ export default function KineticSouls() {
       )}
 
       {/* Main Game Container */}
-      <div style={{ position: "relative", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+      <div style={{ position: "relative", flex: "1 1 0", minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
       
       {/* Theme Change Notification - Discreet style */}
       {themeNotify && stateRef.current.themeNotifyEnabled && (
@@ -3573,18 +3648,17 @@ export default function KineticSouls() {
           ))}
         </div>
       )}
+      <div ref={stageRef} style={{ flex: "1 1 0", minHeight: 0, width: "100%", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
       <canvas
         ref={canvasRef}
-        width={ARENA_W}
-        height={ARENA_H + SCOREBOARD_H}
         aria-label="Kinetic Souls 2 game. Open Settings to choose a fighter model."
         onPointerDown={(e) => {
           const st = stateRef.current;
           if (st.hud && st.viewMode === "standard" && screenRef.current === "game") {
             const rect = canvasRef.current?.getBoundingClientRect();
             if (!rect) return;
-            const scaleX = canvasRef.current!.width / rect.width;
-            const scaleY = canvasRef.current!.height / rect.height;
+            const scaleX = ARENA_W / rect.width;
+            const scaleY = (ARENA_H + SCOREBOARD_H) / rect.height;
             const x = (e.clientX - rect.left) * scaleX;
             const y = (e.clientY - rect.top) * scaleY;
             if (!onlineRef.current?.guest) {
@@ -3616,23 +3690,20 @@ export default function KineticSouls() {
         }}
         style={{
           display: "block",
-          maxWidth: "100%",
-          maxHeight: "100%",
-          objectFit: "contain",
+          flex: "none",
           imageRendering: "pixelated",
           cursor: stateRef.current.handOfGod ? "crosshair" : "default",
           touchAction: "none",
-          ...(isPortrait ? { width: "100vw", height: "auto" } : {}),
-          ...(railsOn ? { width: "min(calc(100vw - 208px), calc(100vh * 900 / 620))", height: "auto" } : {}),
         }}
       />
+      </div>
 
       {/* Skin Picker Row */}
       {!showMobileUI && screenRef.current === "menu" && (
       <div
         style={{
           position: "absolute",
-          bottom: 0,
+          bottom: 18, // clear of the credits line
           left: "50%",
           transform: "translateX(-50%)",
           display: "flex",
@@ -3886,7 +3957,7 @@ export default function KineticSouls() {
           fontFamily: "monospace",
           fontSize: "10px",
           pointerEvents: "none"
-        }}>Alpha Test Build v3.0 - Sandbox</div>
+        }}>Alpha Test Build v3.1 - Sandbox</div>
       )}
 
       {/* Dev Mode Unlock Input */}

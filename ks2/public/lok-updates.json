@@ -6,6 +6,23 @@
   "studio": "GSIX",
   "updates": [
     {
+      "number": 11,
+      "version": "3.1.0",
+      "date": "2026-12-28",
+      "publishedAt": "2026-12-28T12:00:00Z",
+      "kind": "expansion",
+      "categoryLabel": "EXPANSION",
+      "categoryColor": "#a678ff",
+      "title": "The whole screen is the arena",
+      "body": [
+        "The arena now takes the shape of your screen, at full sharpness: phone upright or sideways, tablet, laptop or TV.",
+        "Full screen has its own clock, connection and battery line. Phones and tablets enter it when a match starts, where the browser allows it.",
+        "Classic Builds on the menu opens version 3.0, Kinetic Souls 2 Classic and the first game.",
+        "Upright phones get one tall arena in place of the small arena and close-up.",
+        "Fixed: players who join an online match now see whole fighters, not only their weapons."
+      ]
+    },
+    {
       "number": 10,
       "version": "3.0.0",
       "date": "2026-12-23",

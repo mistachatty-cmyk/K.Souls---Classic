@@ -3,11 +3,11 @@ import type { CSSProperties } from "react";
 
 interface Props {
   auto: boolean; paused: boolean; tools: boolean; cashOut: boolean;
-  onSpawn(team: 1 | 2): void; onAuto(): void; onPause(): void; onMods(): void; onTools(): void; onMenu(): void; onCashOut(): void;
+  onSpawn(team: 1 | 2): void; onAuto(): void; onPause(): void; onMods(): void; onTools(): void; onMenu(): void; onCashOut(): void; onFull?(): void;
 }
 
 export default function SideRails(p: Props) {
-  const rail = (side: "left" | "right"): CSSProperties => ({ position: "fixed", top: 0, bottom: 0, [side]: 0, width: 100, zIndex: 900, display: "flex", flexDirection: "column", justifyContent: "flex-end", gap: 6, padding: "6px max(6px, env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom))", boxSizing: "border-box" });
+  const rail = (side: "left" | "right"): CSSProperties => ({ position: "fixed", top: "var(--bar)", bottom: 0, [side]: 0, width: `calc(100px + env(safe-area-inset-${side}))`, zIndex: 900, display: "flex", flexDirection: "column", justifyContent: "flex-end", gap: 6, padding: `6px ${side === "right" ? "calc(6px + env(safe-area-inset-right))" : "6px"} calc(6px + env(safe-area-inset-bottom)) ${side === "left" ? "calc(6px + env(safe-area-inset-left))" : "6px"}`, boxSizing: "border-box" });
   const btn = (bg: string, extra: CSSProperties = {}): CSSProperties => ({ minHeight: 42, padding: 4, background: bg, color: "#fff", border: "1px solid rgba(255,255,255,0.3)", borderRadius: 10, font: "bold 12px monospace", cursor: "pointer", touchAction: "manipulation", userSelect: "none", ...extra });
   const big: CSSProperties = { minHeight: 110, fontSize: 15 };
   return (
@@ -22,6 +22,7 @@ export default function SideRails(p: Props) {
       </div>
       <div style={rail("right")}>
         <button type="button" style={btn("#2a1f05", { color: "#ffd700" })} onClick={p.onMods}>LIVE MODS</button>
+        {p.onFull && <button type="button" style={btn("#222244")} onClick={p.onFull}>FULL SCREEN</button>}
         <div style={{ flex: 1 }} />
         <button type="button" style={btn("#222244")} onClick={p.onPause}>{p.paused ? "RESUME" : "PAUSE"}</button>
         <button type="button" style={btn("#2a44a8", big)} onClick={() => p.onSpawn(2)}>P2<br />SPAWN</button>

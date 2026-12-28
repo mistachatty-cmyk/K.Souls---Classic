@@ -14,7 +14,8 @@ export interface Host {
 
 export interface Thing { k: "boulder" | "meteor" | "rain" | "zone" | "cure" | "alarm" | "meow" | "slam" | "point" | "mark" | "clash"; x: number; y: number; r: number; t: number; vx?: number; team?: number; n?: number }
 
-const TOP = SCOREBOARD_H, MIDX = ARENA_W / 2, MIDY = SCOREBOARD_H + ARENA_H / 2;
+const TOP = SCOREBOARD_H;
+const midX = () => ARENA_W / 2, midY = () => SCOREBOARD_H + ARENA_H / 2;
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const near = (c: Character, o: Thing, pad = 0) => Math.hypot(c.x - o.x, c.y - o.y) < o.r + pad;
 const read = <T>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(`kinetic-souls-2.${k}`) ?? "null") ?? d; } catch { return d; } };
@@ -136,7 +137,7 @@ export class RulesRun {
       const pick = Math.floor(Math.random() * 3);
       if (pick === 0) this.boulder(h);
       else if (pick === 1) { for (let i = 0; i < 5; i++) this.things.push({ k: "meteor", x: rand(60, ARENA_W - 60), y: rand(TOP + 50, TOP + ARENA_H - 50), r: 55, t: 1200 + i * 250 }); h.say("METEOR SHOWER"); }
-      else { this.things.push({ k: "rain", x: MIDX, y: MIDY, r: 170, t: 5000 }); h.say("HEALING RAIN"); }
+      else { this.things.push({ k: "rain", x: midX(), y: midY(), r: 170, t: 5000 }); h.say("HEALING RAIN"); }
     }
     if (this.on("watch") && this.every("watch", 1200, dt)) {
       for (const team of [1, 2] as const) if (this.live(h, team).length < 14) h.spawn(team, (["standard", "tank", "assassin", "ninja", "mage"] as KineticType[])[Math.floor(Math.random() * 5)]);
@@ -153,7 +154,7 @@ export class RulesRun {
     }
     if (this.leader && !this.leader.c.dead) this.objective = `WAVE ${this.wave}  -  LEADER ${this.leader.name.toUpperCase()}`;
     if (this.on("meow") && !this.has("meow") && s.p1Score >= 6 && this.every("meow", 14000, dt)) {
-      this.things.push({ k: "meow", x: rand(80, MIDX), y: rand(TOP + 60, TOP + ARENA_H - 60), r: 20, t: 12000 });
+      this.things.push({ k: "meow", x: rand(80, midX()), y: rand(TOP + 60, TOP + ARENA_H - 60), r: 20, t: 12000 });
       h.say("MEOW BOMB DROPPED");
     }
     if (this.on("endless") && s.p1Score >= 50 && this.once("past50")) h.say("SURVIVED  -  NOW ENDLESS");

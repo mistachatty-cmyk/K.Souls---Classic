@@ -1,4 +1,5 @@
 /** Host Game / Join Game. The host runs the match; the guest sends spawns and draws what the host sends. */
+import { ARENA_W, ARENA_H, SCOREBOARD_H } from "../game/constants";
 import type { Character, Projectile, GameState } from "../game/types";
 import { openLink, type Link, type NetMessage } from "./net";
 
@@ -16,7 +17,7 @@ export interface Hooks {
 const FIELDS = ["id", "team", "x", "y", "vx", "vy", "angle", "hp", "maxHp", "flashFrames", "scale", "weapon", "originalWeapon", "kineticType", "skin", "shieldHp", "isBoss", "stunTime", "mass"] as const;
 const SHARED = ["mode", "theme", "p1Score", "p2Score", "timeLeft", "scoreLimit", "winner", "over", "running", "paused", "xxlMode", "environment", "modifier", "ruleObjects", "glitch"] as const;
 
-export interface Snapshot { state: Record<string, unknown>; chars: Character[]; projs: Projectile[] }
+export interface Snapshot { arena?: { w: number; h: number }; state: Record<string, unknown>; chars: Character[]; projs: Projectile[] }
 
 const slim = (c: Character) => {
   const out: Record<string, unknown> = { parts: [], trail: [], dead: false };
@@ -29,7 +30,7 @@ export function packSnapshot(state: GameState, chars: Character[], projs: Projec
   for (const k of SHARED) shared[k] = (state as unknown as Record<string, unknown>)[k];
   if (shared.timeLeft === Infinity) shared.timeLeft = -1;
   if (shared.scoreLimit === Infinity) shared.scoreLimit = -1;
-  return { t: "snap", state: shared, chars: chars.filter((c) => !c.dead).slice(0, 80).map(slim), projs: projs.filter((p) => (p as { active?: boolean }).active !== false).slice(0, 40) };
+  return { t: "snap", arena: { w: ARENA_W, h: ARENA_H + SCOREBOARD_H }, state: shared, chars: chars.filter((c) => !c.dead).slice(0, 80).map(slim), projs: projs.filter((p) => (p as { active?: boolean }).active !== false).slice(0, 40) };
 }
 
 export class Online {
@@ -39,6 +40,8 @@ export class Online {
   private lastHeard = 0;
   private sinceSnap = 0;
   private inMatch = false;
+  /** False when the challenger runs a build that only knows the standard arena size. */
+  peerFits = true;
   private readonly me = Math.random().toString(36).slice(2, 10);
   private them = "";
   private refused = false;
@@ -65,7 +68,7 @@ export class Online {
     }, 1500));
   }
 
-  private hello() { if (!this.refused) this.link?.send({ t: "hello", from: this.me }); }
+  private hello() { if (!this.refused) this.link?.send({ t: "hello", from: this.me, fits: true }); }
 
   /** A room holds two players: the host talks to one challenger, and each side ignores everyone else. */
   private receive(m: NetMessage) {
@@ -73,6 +76,7 @@ export class Online {
     if (role === "host" && m.t === "hello") {
       if (this.them && this.them !== from) { this.link?.send({ t: "full", to: from, from: this.me }); return; }
       this.them = from;
+      this.peerFits = m.fits === true;
       this.lastHeard = Date.now();
       this.link?.send({ t: "welcome", to: from, from: this.me });
       if (!this.status.peer) this.set({ peer: true, note: "Challenger connected." });

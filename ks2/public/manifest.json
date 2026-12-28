@@ -3,8 +3,8 @@
   "short_name": "K.Souls 2",
   "start_url": ".",
   "display": "fullscreen",
-  "orientation": "landscape",
+  "orientation": "any",
   "background_color": "#080814",
-  "theme_color": "#ffd700",
-  "icons": []
+  "theme_color": "#080814",
+  "icons": [{ "src": "./icon-512.png", "sizes": "512x512", "type": "image/png" }]
 }

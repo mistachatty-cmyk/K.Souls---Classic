@@ -97,8 +97,8 @@ export function setupInputListeners(
 
   const handleMouseMove = (e: MouseEvent) => {
     const rect = canvas.getBoundingClientRect();
-    mouseRef.current.x = (e.clientX - rect.left) * (canvas.width / rect.width);
-    mouseRef.current.y = (e.clientY - rect.top) * (canvas.height / rect.height);
+    mouseRef.current.x = (e.clientX - rect.left) * (ARENA_W / rect.width);
+    mouseRef.current.y = (e.clientY - rect.top) * ((ARENA_H + SCOREBOARD_H) / rect.height);
     if (mouseRef.current.isDown && refMenuDragY.current !== null) {
       const dy = mouseRef.current.y - refMenuDragY.current;
       const maxScroll = screenRef.current === "settings_menu" ? -2400 : -3000;
@@ -114,7 +114,7 @@ export function setupInputListeners(
     const screen = screenRef.current;
     if (["bestiary", "lok_menu", "settings_menu"].includes(screen)) {
        const rect = canvas.getBoundingClientRect();
-       refMenuDragY.current = (e.clientY - rect.top) * (canvas.height / rect.height);
+       refMenuDragY.current = (e.clientY - rect.top) * ((ARENA_H + SCOREBOARD_H) / rect.height);
     }
     if (screen === "game") {
        const state = stateRef.current as any;
@@ -160,8 +160,8 @@ export function setupInputListeners(
 
     const rect = canvas.getBoundingClientRect();
     const touch = e.targetTouches[0];
-    const tx = (touch.clientX - rect.left) * (canvas.width / rect.width);
-    const ty = (touch.clientY - rect.top) * (canvas.height / rect.height);
+    const tx = (touch.clientX - rect.left) * (ARENA_W / rect.width);
+    const ty = (touch.clientY - rect.top) * ((ARENA_H + SCOREBOARD_H) / rect.height);
     modelRailTouchStart = screenRef.current === "settings_menu" ? { x: tx, y: ty } : null;
 
     // Handle menu clicks (non-game screens)
@@ -277,8 +277,8 @@ export function setupInputListeners(
         let mx = mouseRef.current.x;
         let my = mouseRef.current.y;
         if (clientX !== undefined && clientY !== undefined) {
-           mx = (clientX - rect.left) * (canvas.width / rect.width);
-           my = (clientY - rect.top) * (canvas.height / rect.height);
+           mx = (clientX - rect.left) * (ARENA_W / rect.width);
+           my = (clientY - rect.top) * ((ARENA_H + SCOREBOARD_H) / rect.height);
            mouseRef.current.x = mx;
            mouseRef.current.y = my;
         }
@@ -484,8 +484,8 @@ export function setupInputListeners(
         e.preventDefault();
         if (e.targetTouches.length === 0) return;
         const rect = canvas.getBoundingClientRect();
-        const my = (e.targetTouches[0].clientY - rect.top) * (canvas.height / rect.height);
-        const mx = (e.targetTouches[0].clientX - rect.left) * (canvas.width / rect.width);
+        const my = (e.targetTouches[0].clientY - rect.top) * ((ARENA_H + SCOREBOARD_H) / rect.height);
+        const mx = (e.targetTouches[0].clientX - rect.left) * (ARENA_W / rect.width);
         const previousY = refMenuDragY.current;
         mouseRef.current.x = mx;
         mouseRef.current.y = my;
@@ -501,8 +501,8 @@ export function setupInputListeners(
       e.preventDefault();
       const rect = canvas.getBoundingClientRect();
       const touch = e.targetTouches[0];
-      mouseRef.current.x = (touch.clientX - rect.left) * (canvas.width / rect.width);
-      mouseRef.current.y = (touch.clientY - rect.top) * (canvas.height / rect.height);
+      mouseRef.current.x = (touch.clientX - rect.left) * (ARENA_W / rect.width);
+      mouseRef.current.y = (touch.clientY - rect.top) * ((ARENA_H + SCOREBOARD_H) / rect.height);
 
       if (mouseRef.current.isDown && stateRef.current.fruitNinjaFx) {
         for(let i=0; i<2; i++) {

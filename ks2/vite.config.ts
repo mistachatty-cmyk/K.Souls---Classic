@@ -21,7 +21,7 @@ export default defineConfig({
   plugins: [react()],
   base: './',
   build: {
-    // Modern is index.html. Classic is the frozen original build in ./original.
-    rollupOptions: { input: { main: 'index.html', classic: 'classic.html' } },
+    // Modern is index.html. Classic (./original) and 3.0 (./v3, before full screen) are frozen builds.
+    rollupOptions: { input: { main: 'index.html', classic: 'classic.html', v3: 'v3.html' } },
   },
 });

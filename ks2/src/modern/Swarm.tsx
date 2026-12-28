@@ -20,8 +20,9 @@ export default function Swarm({ onClose }: { onClose(): void }) {
   useEffect(() => {
     const el = canvas.current, ctx = el?.getContext("2d");
     if (!el || !ctx) return;
-    const tall = window.innerHeight > window.innerWidth;
-    const w = tall ? 540 : 960, h = tall ? 900 : 540;
+    // Same amount of ground on every screen, in the shape of the screen.
+    const aspect = Math.max(0.3, Math.min(3.6, el.clientWidth / Math.max(1, el.clientHeight)));
+    const h = Math.round(Math.sqrt(518400 / aspect)), w = Math.round(h * aspect);
     el.width = w; el.height = h;
     const s = createSwarm(w, h, SIZES[size].dots);
     sim.current = s;
@@ -53,7 +54,7 @@ export default function Swarm({ onClose }: { onClose(): void }) {
   const b = (bg: string) => ({ flex: 1, minHeight: 44, border: "1px solid #ffffff44", borderRadius: 10, background: bg, color: "#fff", font: "bold 13px monospace", cursor: "pointer" });
 
   return (
-    <div role="dialog" aria-label="XXL swarm" style={{ position: "fixed", inset: 0, zIndex: 1250, background: "#0a0307", display: "flex", flexDirection: "column", color: "#fff", fontFamily: "monospace", userSelect: "none" }}>
+    <div role="dialog" aria-label="XXL swarm" style={{ position: "fixed", inset: "var(--bar) 0 0", zIndex: 1250, background: "#0a0307", display: "flex", flexDirection: "column", color: "#fff", fontFamily: "monospace", userSelect: "none" }}>
       <div style={{ display: "flex", justifyContent: "space-between", padding: "8px 12px", fontWeight: "bold" }}>
         <span style={{ color: "#ff6b6b" }}>RED {fmt(hud.red)}</span>
         <span style={{ color: "#888", fontSize: 12 }}>{per > 1 ? `each dot is ${per}  |  ` : ""}{hud.fps} fps</span>

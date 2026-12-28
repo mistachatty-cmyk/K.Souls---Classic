@@ -1,7 +1,12 @@
 import type { Part } from "./types";
 
-export const ARENA_W = 900;
-export const ARENA_H = 560;
+/** Arena size in game units. It follows the shape of the screen (see modern/screenFit.ts); 900 x 560 is the standard field. */
+export let ARENA_W = 900;
+export let ARENA_H = 560;
+/** Canvas pixels per game unit. Anything that resets the canvas transform must go back to this. */
+export let VIEW_K = 1;
+export function setArena(w: number, h: number): void { ARENA_W = w; ARENA_H = h; }
+export function setViewK(k: number): void { VIEW_K = k; }
 export const CHAR_RADIUS = 14;
 export const MAX_HP = 20;
 export const SPAWN_SPEED = 2.8;

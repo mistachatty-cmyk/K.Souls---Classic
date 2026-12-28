@@ -1,5 +1,5 @@
 /** DOM layers for Modern: the between-wave pick and the upright phone layout. */
-import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import type { GameState } from "../game/types";
 import { menuButtons } from "./menuLayout";
 import { drawStackedTitle } from "./redArena";
@@ -44,7 +44,6 @@ export interface PortraitProps {
   state: GameState;
   mode: string;
   opp: string;
-  arenaBottom: number;
   onChoose(group: "mode" | "opp", id: string): void;
   onStart(xxl: boolean): void;
   onScreen(screen: string): void;
@@ -54,25 +53,27 @@ export interface PortraitProps {
   onClassic(): void;
   onUpdates(): void;
   onHowTo(): void;
-  closeUp?: ReactNode;
-  children?: ReactNode;
+  onCashOut?(): void;
+  onFull?(): void;
 }
 
 export function PortraitShell(p: PortraitProps) {
-  const shell: CSSProperties = { position: "fixed", left: 0, right: 0, bottom: 0, top: 0, zIndex: 900, overflowY: "auto", background: red, display: "flex", flexDirection: "column", alignItems: "center", gap: 10, padding: "12px 12px calc(20px + env(safe-area-inset-bottom))", boxSizing: "border-box", color: "#fff", fontFamily: "monospace" };
-  const grid: CSSProperties = { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, width: "100%", maxWidth: 420, flex: "none" };
+  const shell: CSSProperties = { position: "fixed", left: 0, right: 0, bottom: 0, top: "var(--bar)", zIndex: 900, overflowY: "auto", background: red, display: "flex", flexDirection: "column", alignItems: "center", gap: 10, padding: "12px 12px calc(20px + env(safe-area-inset-bottom))", boxSizing: "border-box", color: "#fff", fontFamily: "monospace" };
+  const grid: CSSProperties = { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, width: "100%", maxWidth: 560, flex: "none" };
   const label = (t: string) => <div style={{ fontWeight: "bold", color: "#c9b8b8", marginTop: 4 }}>{t}</div>;
 
   if (p.screen === "game") {
     return (
-      <div style={{ ...shell, top: p.arenaBottom, background: "#12050a" }}>
-        {p.closeUp}
-        <div style={grid}>
-          <button type="button" style={btn("#a82a2a", { minHeight: 96, fontSize: 18 })} onClick={() => p.onSpawn(1)}>P1 SPAWN</button>
-          <button type="button" style={btn("#2a44a8", { minHeight: 96, fontSize: 18 })} onClick={() => p.onSpawn(2)}>P2 SPAWN</button>
-          <button type="button" style={btn(p.state.p1Auto ? "#1f8a55" : "#222244")} onClick={p.onAuto}>{p.state.p1Auto ? "AUTO ON" : "AUTO OFF"}</button>
-          <button type="button" style={btn("#222244")} onClick={p.onPause}>{p.state.paused ? "RESUME" : "PAUSE"}</button>
-          <button type="button" style={btn("#222244", { gridColumn: "1 / -1" })} onClick={() => p.onScreen("menu")}>MAIN MENU</button>
+      <div style={{ flex: "none", order: 2, zIndex: 900, background: "#12050a", display: "flex", flexDirection: "column", alignItems: "center", gap: 8, padding: "8px 8px calc(8px + env(safe-area-inset-bottom))" }}>
+        <div style={{ ...grid, maxWidth: "none" }}>
+          <button type="button" style={btn("#a82a2a", { minHeight: 76, fontSize: 18 })} onClick={() => p.onSpawn(1)}>P1 SPAWN</button>
+          <button type="button" style={btn("#2a44a8", { minHeight: 76, fontSize: 18 })} onClick={() => p.onSpawn(2)}>P2 SPAWN</button>
+        </div>
+        <div style={{ display: "flex", gap: 8, width: "100%" }}>
+          <button type="button" style={btn(p.state.p1Auto ? "#1f8a55" : "#222244", { flex: 1 })} onClick={p.onAuto}>{p.state.p1Auto ? "AUTO ON" : "AUTO OFF"}</button>
+          <button type="button" style={btn("#222244", { flex: 1 })} onClick={p.onPause}>{p.state.paused ? "RESUME" : "PAUSE"}</button>
+          <button type="button" style={btn("#222244", { flex: 1 })} onClick={() => p.onScreen("menu")}>MENU</button>
+          {p.onCashOut && <button type="button" style={btn("#0c3320", { flex: 1, color: "#7dffb0" })} onClick={p.onCashOut}>CASH OUT</button>}
         </div>
       </div>
     );
@@ -92,6 +93,7 @@ export function PortraitShell(p: PortraitProps) {
     );
   }
   if (p.screen !== "menu") {
+    if (p.screen === "replay" || window.innerWidth >= 700) return null; // drawn on the canvas, which fits here
     return (
       <div style={{ ...shell, justifyContent: "center", textAlign: "center" }}>
         <div style={{ font: "bold 22px monospace", color: "#ffd700" }}>TURN SIDEWAYS</div>
@@ -109,8 +111,10 @@ export function PortraitShell(p: PortraitProps) {
       })}
     </div>
   );
+  // Tablets held upright: grow the menu to use the height.
+  const zoom = window.innerWidth >= 700 ? Math.max(1, Math.min(1.6, window.innerHeight / 1010)) : 1;
   return (
-    <div style={shell}>
+    <div style={{ ...shell, zoom }}>
       <Title state={p.state} />
       {label("GAME MODE")}{pick("mode")}
       {label("OPPONENT")}{pick("opp")}
@@ -128,13 +132,13 @@ export function PortraitShell(p: PortraitProps) {
         <button type="button" style={btn("#222244")} onClick={() => p.onScreen("settings_menu")}>SETTINGS</button>
         <button type="button" style={btn("#222244")} onClick={() => p.onScreen("lok_menu")}>MODIFIERS</button>
         <button type="button" style={btn("#222244")} onClick={p.onUpdates}>UPDATES</button>
-        <button type="button" style={btn("#5947a4")} onClick={p.onClassic}>CLASSIC</button>
+        <button type="button" style={btn("#5947a4")} onClick={p.onClassic}>CLASSIC BUILDS</button>
+        {p.onFull && <button type="button" style={btn("#222244", { gridColumn: "1 / -1" })} onClick={p.onFull}>FULL SCREEN</button>}
       </div>
       <div style={{ display: "flex", gap: 14, fontSize: 11, flex: "none" }}>
         <a href="https://lokservices.gsix.online/" style={{ color: "#b9a8ff" }}>Powered by Lok Services</a>
         <a href="https://keepsakes.gsix.online/" style={{ color: "#b9a8ff" }}>Designed by GSix Designs</a>
       </div>
-      {p.children}
     </div>
   );
 }

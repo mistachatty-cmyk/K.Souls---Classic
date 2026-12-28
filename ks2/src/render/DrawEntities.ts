@@ -1,4 +1,4 @@
-import { CHAR_RADIUS } from "../game/constants";
+import { CHAR_RADIUS, VIEW_K } from "../game/constants";
 import type { Character, ThemeMode, KineticType, WeaponType, LokModifier, Ghost, HpBarStyle } from "../game/types";
 
 export function getTeamColor(
@@ -1096,6 +1096,7 @@ export function drawWeapon(
 }
 
 export const spriteCache: Record<string, HTMLCanvasElement> = {};
+let spriteK = 1;
 export function getCharSprite(
   c: Character,
   flash: boolean,
@@ -1104,13 +1105,16 @@ export function getCharSprite(
   kineticStyle: "block" | "classic" | "hd" | "sabre" = "block"
 ): HTMLCanvasElement {
   const key = `${c.team}-${c.scale}-${c.weapon}-${flash}-${theme}-${devMode}-${c.kineticType}-${c.skin}-${c.isBoss}-${kineticStyle}`;
+  // Sprites are drawn at screen sharpness, so a new screen size needs new ones.
+  if (spriteK !== VIEW_K) { for (const k in spriteCache) delete spriteCache[k]; spriteK = VIEW_K; }
   if (spriteCache[key]) return spriteCache[key];
   const cvs = document.createElement("canvas");
   const size = 160 * Math.max(1, c.scale);
-  cvs.width = size;
-  cvs.height = size;
+  cvs.width = Math.ceil(size * VIEW_K);
+  cvs.height = cvs.width;
   const ctx = cvs.getContext("2d");
   if (!ctx) return cvs;
+  ctx.scale(cvs.width / size, cvs.width / size);
   ctx.translate(size / 2, size / 2);
   drawRawChar(ctx, c, flash, theme, devMode, 0, kineticStyle);
   spriteCache[key] = cvs;
@@ -1140,7 +1144,8 @@ export function renderChar(
   ) {
     const sprite = getCharSprite(c, flash, theme, devMode, kineticStyle);
     ctx.rotate(c.angle);
-    ctx.drawImage(sprite, -sprite.width / 2, -sprite.height / 2);
+    const size = 160 * Math.max(1, c.scale);
+    ctx.drawImage(sprite, -size / 2, -size / 2, size, size);
   } else {
     ctx.rotate(c.angle);
     drawRawChar(ctx, c, flash, theme, devMode, timestamp, kineticStyle);
