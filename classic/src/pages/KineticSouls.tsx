@@ -2771,6 +2771,17 @@ function drawSettingsMenu(
 }
 
 // ─── GAME OVER ───────────────────────────────────────────────────────────────
+// One place for the two end-screen buttons, used to draw them and to read clicks.
+function gameOverButtons(classicMenu: boolean) {
+  const y = classicMenu ? 440 : (ARENA_H + SCOREBOARD_H) / 2 + 145;
+  return {
+    rematch: { x: ARENA_W / 2 - 200, y, w: 180, h: 48 },
+    menu: { x: ARENA_W / 2 + 20, y, w: 180, h: 48 },
+  };
+}
+const inRect = (r: { x: number; y: number; w: number; h: number }, mx: number, my: number) =>
+  mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h;
+
 function drawGameOver(
   ctx: CanvasRenderingContext2D,
   state: GameState,
@@ -2808,8 +2819,6 @@ function drawGameOver(
     ctx.font = "14px monospace";
     ctx.fillText(`Peak Fighters: ${state.stats.maxChars}  |  Total Damage: ${Math.floor(state.stats.totalDmg)}`, W / 2, 360);
 
-    const hover = mouse.x >= W / 2 - 90 && mouse.x <= W / 2 + 90 && mouse.y >= 440 && mouse.y <= 488;
-    drawBtn(ctx, "MAIN MENU", W / 2 - 90, 440, 180, 48, hover, state.theme, false, true);
   } else {
     ctx.fillStyle = "rgba(0,0,0,0.82)";
     ctx.fillRect(0, 0, W, H);
@@ -2839,10 +2848,14 @@ function drawGameOver(
     ctx.fillText("Max Fighters: " + state.stats.maxChars, W / 2, H / 2 + 100);
     ctx.fillText("Total Damage: " + Math.floor(state.stats.totalDmg), W / 2, H / 2 + 120);
 
-    ctx.fillStyle = "#fff";
-    ctx.font = "bold 16px monospace";
-    ctx.fillText("[ Press ENTER or click to return to menu ]", W / 2, H / 2 + 165);
   }
+  const { rematch, menu } = gameOverButtons(state.classicMenu);
+  drawBtn(ctx, "REMATCH", rematch.x, rematch.y, rematch.w, rematch.h, inRect(rematch, mouse.x, mouse.y), state.theme, true, state.classicMenu);
+  drawBtn(ctx, "MAIN MENU", menu.x, menu.y, menu.w, menu.h, inRect(menu, mouse.x, mouse.y), state.theme, false, state.classicMenu);
+  ctx.fillStyle = "rgba(255,255,255,0.6)";
+  ctx.font = "13px monospace";
+  ctx.textAlign = "center";
+  ctx.fillText("R = rematch   ENTER = menu", W / 2, rematch.y + rematch.h + 24);
 }
 
 // ─── BESTIARY ────────────────────────────────────────────────────────────────
@@ -4791,16 +4804,11 @@ export default function KineticSouls() {
           setTick((t) => t + 1);
         }
       } else if (screen === "over") {
-        if (state.classicMenu) {
-          const cx = ARENA_W / 2;
-          if (mx >= cx - 90 && mx <= cx + 90 && my >= 440 && my <= 488) {
-            screenRef.current = "menu";
-            dataRef.chars.current = [];
-            dataRef.parts.current = [];
-            dataRef.ghosts.current = [];
-            setTick((t) => t + 1);
-          }
-        } else {
+        const { rematch, menu } = gameOverButtons(state.classicMenu);
+        if (inRect(rematch, mx, my)) {
+          startGame();
+          setTick((t) => t + 1);
+        } else if (inRect(menu, mx, my)) {
           screenRef.current = "menu";
           dataRef.chars.current = [];
           dataRef.parts.current = [];
@@ -4876,6 +4884,9 @@ export default function KineticSouls() {
           screenRef.current = "menu";
           setTick((t) => t + 1);
         }
+      } else if (e.key.toLowerCase() === "r" && screen === "over") {
+        startGame();
+        setTick((t) => t + 1);
       } else if (e.key === "Enter" && screen === "over") {
         screenRef.current = "menu";
         dataRef.chars.current = [];
