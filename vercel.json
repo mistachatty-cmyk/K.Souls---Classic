@@ -5,6 +5,12 @@
   "installCommand": "pnpm install",
   "outputDirectory": "artifacts/kinetic-souls/dist/public",
   "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
-  ]
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ],
+  "git": {
+    "deploymentEnabled": false
+  }
 }
